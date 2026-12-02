@@ -884,58 +884,60 @@ public class HistoryActivity extends AppCompatActivity {
 
                 collectSources(unassigned, "Без помещения");
 
-                if (sources.isEmpty()) {
-                    room.setText("");
-                    status.setText("");
+                loadBoundMetrics(requestGeneration, () -> {
+                    if (sources.isEmpty()) {
+                        room.setText("");
+                        status.setText("");
 
-                    if (rooms.size() == 0 && unassigned.size() == 0) {
-                        showMessage(
-                                "Пока нет измерений",
-                                "Графики появятся после добавления помещения "
-                                        + "и подключения первого датчика.",
-                                "+ Добавить помещение",
-                                HistoryActivity.this::openDevices
-                        );
+                        if (rooms.size() == 0 && unassigned.size() == 0) {
+                            showMessage(
+                                    "Пока нет измерений",
+                                    "Графики появятся после добавления помещения "
+                                            + "и подключения первого датчика.",
+                                    "+ Добавить помещение",
+                                    HistoryActivity.this::openDevices
+                            );
 
-                        emptyHint.setVisibility(View.VISIBLE);
-                    } else {
-                        showMessage(
-                                "Пока нет измерений климата",
-                                "Подключите датчик температуры "
-                                        + "и влажности к вашему помещению.",
-                                "+ Добавить датчик",
-                                () -> startActivity(
-                                        new Intent(
-                                                HistoryActivity.this,
-                                                AddSensorActivity.class
-                                        )
-                                )
-                        );
+                            emptyHint.setVisibility(View.VISIBLE);
+                        } else {
+                            showMessage(
+                                    "Пока нет измерений климата",
+                                    "Подключите датчик температуры "
+                                            + "и влажности к вашему помещению.",
+                                    "+ Добавить датчик",
+                                    () -> startActivity(
+                                            new Intent(
+                                                    HistoryActivity.this,
+                                                    AddSensorActivity.class
+                                            )
+                                    )
+                            );
+                        }
+
+                        return;
                     }
 
-                    return;
-                }
+                    Source chosen = sources.get(0);
 
-                Source chosen = sources.get(0);
-
-                for (Source source : sources) {
-                    if (source.id.equals(selectedDevice)) {
-                        chosen = source;
-                        break;
+                    for (Source source : sources) {
+                        if (source.id.equals(selectedDevice)) {
+                            chosen = source;
+                            break;
+                        }
                     }
-                }
 
-                selectedDevice = chosen.id;
-                if (!chosen.metrics.contains(selectedMetric)) {
-                    selectedMetric = chosen.metrics.get(0);
-                    paintMetric();
-                }
-                room.setText(chosen.label + "   ▾");
-                room.setVisibility(View.VISIBLE);
+                    selectedDevice = chosen.id;
+                    if (!chosen.metrics.contains(selectedMetric)) {
+                        selectedMetric = chosen.metrics.get(0);
+                        paintMetric();
+                    }
+                    room.setText(chosen.label + "   ▾");
+                    room.setVisibility(View.VISIBLE);
 
-                controls.setVisibility(View.VISIBLE);
+                    controls.setVisibility(View.VISIBLE);
 
-                loadHistory();
+                    loadHistory();
+                });
             }
 
             @Override
@@ -949,6 +951,81 @@ public class HistoryActivity extends AppCompatActivity {
                             "Проверьте подключение "
                                     + "и попробуйте ещё раз."
                     );
+                }
+            }
+        });
+    }
+
+    private void loadBoundMetrics(
+            int requestGeneration,
+            Runnable onDone
+    ) {
+        Call<JsonObject> call = ApiClient.get(this).getRegistrySensors();
+        calls.add(call);
+
+        call.enqueue(new Callback<JsonObject>() {
+            @Override
+            public void onResponse(
+                    @NonNull Call<JsonObject> call,
+                    @NonNull Response<JsonObject> response
+            ) {
+                if (!current(requestGeneration)) {
+                    return;
+                }
+
+                if (response.isSuccessful() && response.body() != null) {
+                    java.util.Map<String, List<String>> byDevice = new java.util.HashMap<>();
+                    JsonArray sensors = array(response.body(), "sensors");
+
+                    for (JsonElement el : sensors) {
+                        JsonObject s = el.getAsJsonObject();
+                        if (!"mine".equals(string(s, "status"))) {
+                            continue;
+                        }
+                        if (!s.has("board") || !s.get("board").isJsonObject()) {
+                            continue;
+                        }
+                        String devId = string(s.getAsJsonObject("board"), "device_id");
+                        if (devId.isEmpty()) {
+                            continue;
+                        }
+
+                        List<String> list = byDevice.get(devId);
+                        if (list == null) {
+                            list = new ArrayList<>();
+                            byDevice.put(devId, list);
+                        }
+
+                        JsonArray metricsArr = array(s, "metrics");
+                        for (JsonElement mEl : metricsArr) {
+                            String code = string(mEl.getAsJsonObject(), "code");
+                            if (!code.isEmpty() && !list.contains(code)) {
+                                list.add(code);
+                            }
+                        }
+                    }
+
+                    List<Source> filtered = new ArrayList<>();
+                    for (Source src : sources) {
+                        List<String> bound = byDevice.get(src.id);
+                        if (bound != null && !bound.isEmpty()) {
+                            filtered.add(new Source(src.id, src.label, bound));
+                        }
+                    }
+                    sources.clear();
+                    sources.addAll(filtered);
+                }
+
+                onDone.run();
+            }
+
+            @Override
+            public void onFailure(
+                    @NonNull Call<JsonObject> call,
+                    @NonNull Throwable error
+            ) {
+                if (current(requestGeneration) && !call.isCanceled()) {
+                    onDone.run();
                 }
             }
         });
