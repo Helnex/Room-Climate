@@ -303,6 +303,9 @@ public class DashboardActivity extends AppCompatActivity {
         for (String entry : entries) {
             String deviceId = Metrics.deviceOf(entry);
             String type = Metrics.typeOf(entry);
+            if (!deviceId.equals(currentDeviceId)) {
+                continue;
+            }
             if (!hasBound(deviceId, type)) {
                 Metrics.remove(this, entry);
                 continue;

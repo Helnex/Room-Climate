@@ -65,7 +65,18 @@ public class AddMetricActivity extends AppCompatActivity {
                     selected = -1;
                 }
                 if (selected == -1 && rooms.size() > 0) {
+                    String activeId = com.example.roomclimate.network.ServerConfig.getDeviceId(this);
                     selected = 0;
+                    for (int i = 0; i < rooms.size(); i++) {
+                        JsonArray devs = rooms.get(i).getAsJsonObject().getAsJsonArray("devices");
+                        if (devs == null) continue;
+                        for (JsonElement d : devs) {
+                            if (activeId.equals(Api.str(d.getAsJsonObject(), "device_id"))) {
+                                selected = i;
+                                break;
+                            }
+                        }
+                    }
                 }
                 render();
             }));
