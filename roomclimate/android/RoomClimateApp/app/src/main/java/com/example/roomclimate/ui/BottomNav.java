@@ -79,8 +79,10 @@ public final class BottomNav {
             tab.setOnClickListener(null);
         } else {
             tab.setOnClickListener(v -> {
-                activity.startActivity(new Intent(activity, target));
-                activity.finish();
+                Intent intent = new Intent(activity, target);
+                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                activity.startActivity(intent);
+                activity.overridePendingTransition(0, 0);
             });
         }
 
