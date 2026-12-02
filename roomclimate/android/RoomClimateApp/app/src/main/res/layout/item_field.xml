@@ -2,6 +2,8 @@
 <!-- Поле с подписью внутри (серая плашка r=16): «Имя  Дина». -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/RC.LabeledField"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:layout_marginStart="16dp"
     android:layout_marginTop="6dp"
     android:layout_marginEnd="16dp"
@@ -9,7 +11,9 @@
 
     <TextView
         android:id="@+id/fieldLabel"
-        style="@style/RC.FieldLabel" />
+        style="@style/RC.FieldLabel" 
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
 
     <EditText
         android:id="@+id/fieldInput"
