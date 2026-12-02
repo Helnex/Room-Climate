@@ -15,6 +15,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.PopupMenu;
 import androidx.core.util.Pair;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -93,7 +94,7 @@ public class HistoryActivity extends AppCompatActivity {
     private LinearLayout chartsBox;
 
     private boolean active;
-    private boolean humidity;
+    private String selectedMetric = "temperature";
 
     private int period = 1;
     private int generation;
@@ -109,10 +110,12 @@ public class HistoryActivity extends AppCompatActivity {
     private static final class Source {
         final String id;
         final String label;
+        final List<String> metrics;
 
-        Source(String id, String label) {
+        Source(String id, String label, List<String> metrics) {
             this.id = id;
             this.label = label;
+            this.metrics = metrics;
         }
     }
 
@@ -126,7 +129,7 @@ public class HistoryActivity extends AppCompatActivity {
 
         if (state != null) {
             period = state.getInt("period", 1);
-            humidity = state.getBoolean("humidity");
+            selectedMetric = state.getString("metric", "temperature");
             customStart = state.getLong("from");
             customEnd = state.getLong("to");
             selectedDevice = state.getString("device", "");
@@ -331,15 +334,6 @@ public class HistoryActivity extends AppCompatActivity {
 
         add(controls, metric, 8);
 
-        add(controls, text("Показатель", 12, GRAY), 12);
-
-        metric = action("", this::chooseMetric);
-        metric.setGravity(Gravity.CENTER_VERTICAL);
-        metric.setTextColor(DARK);
-        metric.setBackground(background(Color.WHITE, 12));
-
-        add(controls, metric, 8);
-
         card = column();
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
         card.setBackground(background(Color.WHITE, 20));
@@ -510,31 +504,50 @@ public class HistoryActivity extends AppCompatActivity {
         }
     }
 
+    private List<String> currentMetrics() {
+        for (Source s : sources) {
+            if (s.id.equals(selectedDevice)) {
+                return s.metrics;
+            }
+        }
+        return java.util.Arrays.asList("temperature", "humidity");
+    }
+
+    private String metricTitle(String type) {
+        if ("temperature".equals(type)) return "Температура";
+        if ("humidity".equals(type)) return "Влажность";
+        return Metrics.label(this, type);
+    }
+
+    private String metricDisplay(String type) {
+        if ("temperature".equals(type)) return "Температура, " + Units.symbol(this);
+        if ("humidity".equals(type)) return "Влажность, %";
+        String unit = Metrics.unit(type);
+        return unit.isEmpty() ? Metrics.label(this, type) : Metrics.label(this, type) + ", " + unit;
+    }
+
     private void paintMetric() {
-        metric.setText(
-                humidity
-                        ? "Влажность, %"
-                        : "Температура, " + Units.symbol(this)
-        );
+        metric.setText(metricDisplay(selectedMetric));
+
+        int iconRes;
+        if ("temperature".equals(selectedMetric)) {
+            iconRes = R.drawable.ic_nav_sensor;
+        } else if ("humidity".equals(selectedMetric)) {
+            iconRes = R.drawable.ic_drop;
+        } else {
+            iconRes = Metrics.icon(selectedMetric);
+        }
 
         android.graphics.drawable.Drawable icon =
-                androidx.appcompat.content.res.AppCompatResources.getDrawable(
-                        this,
-                        humidity ? R.drawable.ic_drop : R.drawable.ic_nav_sensor
-                );
-
+                androidx.appcompat.content.res.AppCompatResources.getDrawable(this, iconRes);
         android.graphics.drawable.Drawable arrow =
-                androidx.appcompat.content.res.AppCompatResources.getDrawable(
-                        this,
-                        R.drawable.ic_chevron_down
-                );
+                androidx.appcompat.content.res.AppCompatResources.getDrawable(this, R.drawable.ic_chevron_down);
 
         if (icon != null) {
             icon = icon.mutate();
             icon.setTint(GREEN);
             icon.setBounds(0, 0, dp(18), dp(18));
         }
-
         if (arrow != null) {
             arrow = arrow.mutate();
             arrow.setTint(DARK);
@@ -542,21 +555,22 @@ public class HistoryActivity extends AppCompatActivity {
         }
 
         metric.setCompoundDrawablesRelative(icon, null, arrow, null);
-        title.setText(humidity ? "Влажность" : "Температура");
+        title.setText(metricTitle(selectedMetric));
     }
 
     private void chooseMetric() {
-        new AlertDialog.Builder(this)
-                .setTitle("Показатель")
-                .setItems(
-                        new String[]{"Температура", "Влажность"},
-                        (dialog, which) -> {
-                            humidity = which == 1;
-                            paintMetric();
-                            loadHistory();
-                        }
-                )
-                .show();
+        List<String> list = currentMetrics();
+        PopupMenu menu = new PopupMenu(this, metric);
+        for (int i = 0; i < list.size(); i++) {
+            menu.getMenu().add(0, i, i, metricDisplay(list.get(i)));
+        }
+        menu.setOnMenuItemClickListener(item -> {
+            selectedMetric = list.get(item.getItemId());
+            paintMetric();
+            loadHistory();
+            return true;
+        });
+        menu.show();
     }
 
     private void chooseSource() {
@@ -576,6 +590,10 @@ public class HistoryActivity extends AppCompatActivity {
                     Source source = sources.get(which);
 
                     selectedDevice = source.id;
+                    if (!source.metrics.contains(selectedMetric)) {
+                        selectedMetric = source.metrics.get(0);
+                        paintMetric();
+                    }
                     room.setText(source.label + "   ▾");
 
                     loadHistory();
@@ -739,9 +757,14 @@ public class HistoryActivity extends AppCompatActivity {
         empty.setVisibility(View.VISIBLE);
         emptyTitle.setText(heading);
         emptyText.setText(description);
-        emptyAction.setText(actionLabel);
-
-        emptyAction.setOnClickListener(v -> action.run());
+        if (actionLabel == null || actionLabel.isEmpty()) {
+            emptyAction.setVisibility(View.GONE);
+            emptyAction.setOnClickListener(null);
+        } else {
+            emptyAction.setVisibility(View.VISIBLE);
+            emptyAction.setText(actionLabel);
+            emptyAction.setOnClickListener(v -> action.run());
+        }
     }
 
     private void showError(String description) {
@@ -903,6 +926,10 @@ public class HistoryActivity extends AppCompatActivity {
                 }
 
                 selectedDevice = chosen.id;
+                if (!chosen.metrics.contains(selectedMetric)) {
+                    selectedMetric = chosen.metrics.get(0);
+                    paintMetric();
+                }
                 room.setText(chosen.label + "   ▾");
                 room.setVisibility(View.VISIBLE);
 
@@ -964,12 +991,26 @@ public class HistoryActivity extends AppCompatActivity {
                             ? device.getAsJsonObject("readings")
                             : new JsonObject();
 
-            boolean climate =
-                    "climate".equals(string(device, "kind"))
-                            || readings.has("temperature")
-                            || readings.has("humidity");
+            String kind = string(device, "kind");
+            List<String> available = new ArrayList<>();
 
-            if (!climate) {
+            if ("climate".equals(kind)
+                    || readings.has("temperature")
+                    || readings.has("humidity")) {
+                available.add("temperature");
+                available.add("humidity");
+            }
+
+            for (String extra : Metrics.EXTRA) {
+                boolean sends = readings.has(extra)
+                        && !readings.get(extra).isJsonNull();
+                boolean configured = extra.equals(kind);
+                if (sends || configured) {
+                    available.add(extra);
+                }
+            }
+
+            if (available.isEmpty()) {
                 continue;
             }
 
@@ -985,7 +1026,7 @@ public class HistoryActivity extends AppCompatActivity {
                 label += " · Датчик " + index;
             }
 
-            sources.add(new Source(id, label));
+            sources.add(new Source(id, label, available));
         }
     }
 
@@ -1052,11 +1093,8 @@ public class HistoryActivity extends AppCompatActivity {
         status.setTextColor(GRAY);
         status.setText("Загружаем историю…");
 
-        final boolean selectedHumidity = humidity;
-
-        final String type = selectedHumidity
-                ? "humidity"
-                : "temperature";
+        final String type = selectedMetric;
+        final boolean selectedHumidity = "humidity".equals(type);
 
         final String unit = selectedHumidity
                 ? "%"
@@ -1406,8 +1444,8 @@ public class HistoryActivity extends AppCompatActivity {
                     "Измерений пока нет",
                     "За выбранный период измерений нет. "
                             + "Выберите другой период.",
-                    "Выбрать даты",
-                    this::openDates
+                    "",
+                    null
             );
 
             return;
@@ -1557,7 +1595,7 @@ public class HistoryActivity extends AppCompatActivity {
             @NonNull Bundle outState
     ) {
         outState.putInt("period", period);
-        outState.putBoolean("humidity", humidity);
+        outState.putString("metric", selectedMetric);
         outState.putLong("from", customStart);
         outState.putLong("to", customEnd);
         outState.putString("device", selectedDevice);
