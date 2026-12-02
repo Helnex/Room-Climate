@@ -35,6 +35,7 @@ public class AddMetricActivity extends AppCompatActivity {
     private JsonArray rooms = new JsonArray();
     private JsonArray unassigned = new JsonArray();
     private int selected = -1; // индекс помещения; -1 — платы без помещения
+    private java.util.Map<String, java.util.Set<String>> boundByDevice;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -65,11 +66,47 @@ public class AddMetricActivity extends AppCompatActivity {
                     selected = -1;
                 }
                 if (selected == -1 && rooms.size() > 0) {
+                    String activeId = com.example.roomclimate.network.ServerConfig.getDeviceId(this);
                     selected = 0;
+                    for (int i = 0; i < rooms.size(); i++) {
+                        JsonArray devs = rooms.get(i).getAsJsonObject().getAsJsonArray("devices");
+                        if (devs == null) continue;
+                        for (JsonElement d : devs) {
+                            if (activeId.equals(Api.str(d.getAsJsonObject(), "device_id"))) {
+                                selected = i;
+                                break;
+                            }
+                        }
+                    }
                 }
-                render();
+                loadBoundAndRender();
             }));
         }
+    }
+
+    private void loadBoundAndRender() {
+        ApiClient.get(this).getRegistrySensors().enqueue(Api.call(this, body -> {
+            java.util.Map<String, java.util.Set<String>> map = new java.util.HashMap<>();
+            JsonArray sensors = body.has("sensors") && body.get("sensors").isJsonArray()
+                    ? body.getAsJsonArray("sensors")
+                    : new JsonArray();
+            for (JsonElement el : sensors) {
+                JsonObject s = el.getAsJsonObject();
+                if (!"mine".equals(Api.str(s, "status"))) continue;
+                if (!s.has("board") || !s.get("board").isJsonObject()) continue;
+                String devId = Api.str(s.getAsJsonObject("board"), "device_id");
+                if (devId.isEmpty()) continue;
+                java.util.Set<String> set = map.computeIfAbsent(devId, k -> new java.util.HashSet<>());
+                if (s.has("metrics") && s.get("metrics").isJsonArray()) {
+                    for (JsonElement m : s.getAsJsonArray("metrics")) {
+                        String code = Api.str(m.getAsJsonObject(), "code");
+                        if (!code.isEmpty()) set.add(code);
+                    }
+                }
+            }
+            boundByDevice = map;
+            render();
+        }));
     }
 
     private void pickRoom() {
@@ -109,15 +146,20 @@ public class AddMetricActivity extends AppCompatActivity {
             String source = getString(R.string.metric_added_from, board);
             JsonObject readings = d.has("readings") && d.get("readings").isJsonObject()
                     ? d.getAsJsonObject("readings") : new JsonObject();
-            // Температура и влажность — у платы с DHT22 (тип climate или уже присланные значения).
-            if ("climate".equals(Api.str(d, "kind")) || readings.has("temperature")) {
+            java.util.Set<String> bound = boundByDevice == null ? null : boundByDevice.get(deviceId);
+            boolean hasClimate = bound != null
+                    ? (bound.contains("temperature") || bound.contains("humidity"))
+                    : ("climate".equals(Api.str(d, "kind")) || readings.has("temperature"));
+            if (hasClimate) {
                 Rows.add(list, R.drawable.ic_nav_sensor, getString(R.string.metric_temperature), source, null);
                 Rows.add(list, R.drawable.ic_drop, getString(R.string.metric_humidity), source, null);
             }
             for (String type : Metrics.EXTRA) {
                 boolean sends = readings.has(type) && !readings.get(type).isJsonNull();
-                boolean configured = type.equals(Api.str(d, "kind"));
-                if (!sends && !configured) {
+                boolean allowed = bound != null
+                        ? bound.contains(type)
+                        : (sends || type.equals(Api.str(d, "kind")));
+                if (!allowed) {
                     continue;
                 }
                 String label = Metrics.label(this, type);

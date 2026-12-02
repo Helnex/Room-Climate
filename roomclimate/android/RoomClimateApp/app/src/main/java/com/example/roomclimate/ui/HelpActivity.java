@@ -47,6 +47,17 @@ public class HelpActivity extends AppCompatActivity {
                 finish();
             }));
         });
-        s.note(getString(R.string.help_note));
+        s.note(getString(R.string.help_note) + "\nПочта поддержки: climate.room@yandex.ru");
+        s.note.setOnClickListener(v -> {
+            android.content.Intent mail = new android.content.Intent(
+                    android.content.Intent.ACTION_SENDTO,
+                    android.net.Uri.parse("mailto:climate.room@yandex.ru")
+            );
+            try {
+                startActivity(mail);
+            } catch (Exception ignored) {
+                Toast.makeText(this, "Почта: climate.room@yandex.ru", Toast.LENGTH_LONG).show();
+            }
+        });
     }
 }

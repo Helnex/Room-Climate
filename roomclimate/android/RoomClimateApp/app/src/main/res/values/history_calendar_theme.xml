@@ -1,7 +1,11 @@
 <resources>
     <style
         name="Theme.RoomClimate.HistoryCalendar"
-        parent="Theme.MaterialComponents.Light.Dialog.Alert">
+        parent="Theme.MaterialComponents.Light.NoActionBar">
+
+        <item name="materialCalendarStyle">@style/Widget.MaterialComponents.MaterialCalendar.Fullscreen</item>
+        <item name="materialCalendarFullscreenTheme">@style/ThemeOverlay.MaterialComponents.MaterialCalendar.Fullscreen</item>
+        <item name="materialCalendarTheme">@style/ThemeOverlay.MaterialComponents.MaterialCalendar</item>
 
         <item name="colorPrimary">#397454</item>
         <item name="colorPrimaryVariant">#22352C</item>
