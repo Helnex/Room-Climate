@@ -24,11 +24,21 @@
                 android:text="@string/metric_add_desc"
                 android:textColor="@color/gray_text" />
 
-            <LinearLayout style="@style/RC.OutlinedField" android:layout_marginTop="16dp">
-                <TextView style="@style/RC.FieldLabel" android:text="@string/sensor_room_label" />
+            <LinearLayout
+		style="@style/RC.OutlinedField"
+		android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+		android:layout_marginTop="16dp">
+                <TextView
+                    style="@style/RC.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sensor_room_label" />
                 <TextView
                     android:id="@+id/tvMetricRoom"
                     style="@style/RC.FieldPicker"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:text="@string/sensor_room_none" />
             </LinearLayout>
 
