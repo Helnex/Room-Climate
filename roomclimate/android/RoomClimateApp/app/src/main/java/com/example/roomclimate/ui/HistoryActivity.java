@@ -89,7 +89,8 @@ public class HistoryActivity extends AppCompatActivity {
     private TextView emptyHint;
     private TextView legend;
 
-    private ClimateChartView chart;
+    private static final long SEGMENT_GAP_MS = 6L * 3600_000L;
+    private LinearLayout chartsBox;
 
     private boolean active;
     private boolean humidity;
@@ -370,13 +371,8 @@ public class HistoryActivity extends AppCompatActivity {
         heading.addView(badge);
         add(card, heading, 0);
 
-        chart = new ClimateChartView(this);
-
-        LinearLayout.LayoutParams chartParams =
-                new LinearLayout.LayoutParams(-1, dp(180));
-
-        chartParams.topMargin = dp(12);
-        card.addView(chart, chartParams);
+        chartsBox = column();
+        add(card, chartsBox, 12);
 
         legend = text("", 11, GRAY);
         legend.setCompoundDrawablePadding(dp(6));
@@ -1105,7 +1101,7 @@ public class HistoryActivity extends AppCompatActivity {
         lower = null;
         upper = null;
 
-        chart.setComfort(null, null);
+        chartsBox.removeAllViews();
 
         Call<SettingsResponse> call =
                 ApiClient.get(this).getSettings(selectedDevice);
@@ -1325,6 +1321,77 @@ public class HistoryActivity extends AppCompatActivity {
         });
     }
 
+    private void renderCharts(
+            List<ClimateChartView.Point> points,
+            long start,
+            long end,
+            String unit
+    ) {
+        chartsBox.removeAllViews();
+
+        if (points.isEmpty()) {
+            ClimateChartView emptyChart = new ClimateChartView(this);
+            emptyChart.setComfort(lower, upper);
+            emptyChart.setSeries(points, start, end, unit);
+            chartsBox.addView(
+                    emptyChart,
+                    new LinearLayout.LayoutParams(-1, dp(180))
+            );
+            return;
+        }
+
+        List<List<ClimateChartView.Point>> segments = new ArrayList<>();
+        List<ClimateChartView.Point> current = new ArrayList<>();
+        current.add(points.get(0));
+
+        for (int i = 1; i < points.size(); i++) {
+            ClimateChartView.Point prev = points.get(i - 1);
+            ClimateChartView.Point next = points.get(i);
+            if (next.time - prev.time > SEGMENT_GAP_MS) {
+                segments.add(current);
+                current = new ArrayList<>();
+            }
+            current.add(next);
+        }
+        segments.add(current);
+
+        for (int i = 0; i < segments.size(); i++) {
+            List<ClimateChartView.Point> seg = segments.get(i);
+            long first = seg.get(0).time;
+            long last = seg.get(seg.size() - 1).time;
+
+            TextView caption = text(
+                    segmentCaption(first, last),
+                    12,
+                    GRAY
+            );
+            add(chartsBox, caption, i == 0 ? 0 : 14);
+
+            ClimateChartView view = new ClimateChartView(this);
+            view.setComfort(lower, upper);
+            view.setSeries(seg, first, last, unit);
+
+            LinearLayout.LayoutParams lp =
+                    new LinearLayout.LayoutParams(-1, dp(180));
+            lp.topMargin = dp(6);
+            chartsBox.addView(view, lp);
+        }
+    }
+
+    private String segmentCaption(long firstTime, long lastTime) {
+        SimpleDateFormat dayFmt = new SimpleDateFormat("d MMM", RU);
+        SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", RU);
+        String d1 = dayFmt.format(new Date(firstTime));
+        String d2 = dayFmt.format(new Date(lastTime));
+
+        if (d1.equals(d2)) {
+            return "Данные: " + d1 + ", "
+                    + timeFmt.format(new Date(firstTime))
+                    + "–" + timeFmt.format(new Date(lastTime));
+        }
+        return "Данные: " + d1 + " – " + d2;
+    }
+
     private void renderHistory(
             List<ClimateChartView.Point> points,
             long start,
@@ -1349,8 +1416,7 @@ public class HistoryActivity extends AppCompatActivity {
         empty.setVisibility(View.GONE);
         setDataVisible(true);
 
-        chart.setComfort(lower, upper);
-        chart.setSeries(points, start, end, unit);
+        renderCharts(points, start, end, unit);
 
         double min = Double.POSITIVE_INFINITY;
         double max = Double.NEGATIVE_INFINITY;
