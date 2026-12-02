@@ -42,6 +42,9 @@ public class DashboardActivity extends AppCompatActivity {
     private Double lastHumidityMin;
     private Double lastHumidityMax;
 
+    private String currentDeviceId = "";
+    private java.util.Map<String, java.util.Set<String>> boundMetrics;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -138,6 +141,7 @@ public class DashboardActivity extends AppCompatActivity {
     }
 
     private void loadSettings(String deviceId) {
+        currentDeviceId = deviceId;
         ApiClient.get(this).getSettings(deviceId).enqueue(new Callback<SettingsResponse>() {
             @Override
             public void onResponse(@NonNull Call<SettingsResponse> call,
@@ -158,12 +162,64 @@ public class DashboardActivity extends AppCompatActivity {
                             lastHumidityMax
                     ));
                 }
-                loadCurrent(deviceId);
+                loadBoundSensors(deviceId, () -> loadCurrent(deviceId));
             }
 
             @Override
             public void onFailure(@NonNull Call<SettingsResponse> call, @NonNull Throwable t) {
-                loadCurrent(deviceId);
+                loadBoundSensors(deviceId, () -> loadCurrent(deviceId));
+            }
+        });
+    }
+
+    private boolean hasBound(String deviceId, String metricCode) {
+        if (boundMetrics == null) {
+            return true;
+        }
+        java.util.Set<String> set = boundMetrics.get(deviceId);
+        return set != null && set.contains(metricCode);
+    }
+
+    private void loadBoundSensors(String deviceId, Runnable onDone) {
+        ApiClient.get(this).getRegistrySensors().enqueue(new Callback<com.google.gson.JsonObject>() {
+            @Override
+            public void onResponse(@NonNull Call<com.google.gson.JsonObject> call,
+                                   @NonNull Response<com.google.gson.JsonObject> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    java.util.Map<String, java.util.Set<String>> map = new java.util.HashMap<>();
+                    com.google.gson.JsonArray sensors = response.body().has("sensors")
+                            ? response.body().getAsJsonArray("sensors")
+                            : new com.google.gson.JsonArray();
+                    for (com.google.gson.JsonElement el : sensors) {
+                        com.google.gson.JsonObject s = el.getAsJsonObject();
+                        if (!"mine".equals(Api.str(s, "status"))) {
+                            continue;
+                        }
+                        if (!s.has("board") || !s.get("board").isJsonObject()) {
+                            continue;
+                        }
+                        String devId = Api.str(s.getAsJsonObject("board"), "device_id");
+                        if (devId.isEmpty()) {
+                            continue;
+                        }
+                        java.util.Set<String> set = map.computeIfAbsent(devId, k -> new java.util.HashSet<>());
+                        if (s.has("metrics") && s.get("metrics").isJsonArray()) {
+                            for (com.google.gson.JsonElement m : s.getAsJsonArray("metrics")) {
+                                String code = Api.str(m.getAsJsonObject(), "code");
+                                if (!code.isEmpty()) {
+                                    set.add(code);
+                                }
+                            }
+                        }
+                    }
+                    boundMetrics = map;
+                }
+                onDone.run();
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<com.google.gson.JsonObject> call, @NonNull Throwable t) {
+                onDone.run();
             }
         });
     }
@@ -201,8 +257,8 @@ public class DashboardActivity extends AppCompatActivity {
     }
 
     private void showCurrent(CurrentTelemetryResponse body) {
-        Reading temperature = body.reading("temperature");
-        Reading humidity = body.reading("humidity");
+        Reading temperature = hasBound(currentDeviceId, "temperature") ? body.reading("temperature") : null;
+        Reading humidity = hasBound(currentDeviceId, "humidity") ? body.reading("humidity") : null;
 
         if (temperature != null) {
             // Единицы — как выбрано в «Настройки → Единицы измерения» (°C / °F).
@@ -211,7 +267,10 @@ public class DashboardActivity extends AppCompatActivity {
             applyThreshold(temperature.value);
         } else {
             tvTemperature.setText(R.string.value_placeholder);
-            tvStatus.setText(R.string.status_no_temperature);
+            tvUpdated.setText(R.string.updated_never);
+            tvStatus.setText(hasBound(currentDeviceId, "temperature") || hasBound(currentDeviceId, "humidity")
+                    ? getString(R.string.status_no_temperature)
+                    : "Датчики не подключены");
             tvStatus.setTextColor(ContextCompat.getColor(this, R.color.gray_text));
         }
 
@@ -239,12 +298,15 @@ public class DashboardActivity extends AppCompatActivity {
         android.widget.LinearLayout box = findViewById(R.id.extraMetrics);
         java.util.List<String> entries = Metrics.onDashboard(this);
         box.removeAllViews();
-        box.setVisibility(entries.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
         String mainId = ServerConfig.getDeviceId(this);
         java.util.Map<String, java.util.List<Object[]>> others = new java.util.LinkedHashMap<>();
         for (String entry : entries) {
             String deviceId = Metrics.deviceOf(entry);
             String type = Metrics.typeOf(entry);
+            if (!hasBound(deviceId, type)) {
+                Metrics.remove(this, entry);
+                continue;
+            }
             android.view.View row = Rows.add(box, Metrics.icon(type), Metrics.label(this, type),
                     getString(R.string.value_placeholder),
                     v -> startActivity(new android.content.Intent(this, AddMetricActivity.class)));
@@ -255,6 +317,7 @@ public class DashboardActivity extends AppCompatActivity {
                 others.computeIfAbsent(deviceId, k -> new java.util.ArrayList<>()).add(new Object[]{sub, type});
             }
         }
+        box.setVisibility(box.getChildCount() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
         for (java.util.Map.Entry<String, java.util.List<Object[]>> board : others.entrySet()) {
             ApiClient.get(this).getCurrent(board.getKey()).enqueue(new Callback<CurrentTelemetryResponse>() {
                 @Override
