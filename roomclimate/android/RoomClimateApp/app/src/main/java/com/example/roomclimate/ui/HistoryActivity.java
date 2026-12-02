@@ -26,6 +26,7 @@ import com.example.roomclimate.models.HistoryResponse;
 import com.example.roomclimate.models.SettingsResponse;
 import com.example.roomclimate.network.ApiClient;
 import com.example.roomclimate.network.AppPermissions;
+import com.example.roomclimate.network.ServerConfig;
 import com.google.android.material.datepicker.CalendarConstraints;
 import com.google.android.material.datepicker.DateValidatorPointBackward;
 import com.google.android.material.datepicker.MaterialDatePicker;
@@ -590,6 +591,9 @@ public class HistoryActivity extends AppCompatActivity {
                     Source source = sources.get(which);
 
                     selectedDevice = source.id;
+                    ServerConfig.prefs(this).edit()
+                            .putString(ServerConfig.KEY_DEVICE_ID, source.id)
+                            .apply();
                     if (!source.metrics.contains(selectedMetric)) {
                         selectedMetric = source.metrics.get(0);
                         paintMetric();
@@ -807,7 +811,7 @@ public class HistoryActivity extends AppCompatActivity {
         if (!active) {
             return;
         }
-
+        selectedDevice = ServerConfig.getDeviceId(this);
         cancelRequests();
 
         final int requestGeneration = generation;
