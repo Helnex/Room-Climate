@@ -7,6 +7,7 @@ import androidx.annotation.NonNull;
 
 import com.example.roomclimate.network.ApiClient;
 import com.example.roomclimate.network.ServerConfig;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import retrofit2.Call;
@@ -22,8 +23,7 @@ import retrofit2.Response;
  */
 final class ActiveRoom {
     interface Result {
-        /** room == null && known — у пользователя нет плат; known == false — сервер недоступен. */
-        void done(String deviceId, String room, String boardTitle, boolean known);
+        void done(String deviceId, JsonArray rooms);
     }
 
     private static final String KEY_TITLE = "board_title_";
@@ -34,12 +34,12 @@ final class ActiveRoom {
         ApiClient.get(activity).getRooms().enqueue(new Callback<JsonObject>() {
             @Override
             public void onResponse(@NonNull Call<JsonObject> call, @NonNull Response<JsonObject> response) {
-                if (activity.isFinishing()) {
+                if (activity.isFinishing() || SessionGuard.handleUnauthorized(activity, response)) {
                     return;
                 }
                 JsonObject body = response.body();
                 if (!response.isSuccessful() || body == null) {
-                    result.done(ServerConfig.getDeviceId(activity), null, null, false);
+                    result.done(null, null);
                     return;
                 }
                 pick(activity, body, result);
@@ -48,7 +48,7 @@ final class ActiveRoom {
             @Override
             public void onFailure(@NonNull Call<JsonObject> call, @NonNull Throwable t) {
                 if (!activity.isFinishing()) {
-                    result.done(ServerConfig.getDeviceId(activity), null, null, false);
+                    result.done(null, null);
                 }
             }
         });
@@ -56,33 +56,30 @@ final class ActiveRoom {
 
     private static void pick(Activity activity, JsonObject body, Result result) {
         String active = ServerConfig.getDeviceId(activity);
+        JsonArray rooms = Registry.array(body, "rooms");
         String firstId = null;
-        String firstRoom = null;
-        String firstTitle = null;
-        for (JsonObject room : Registry.list(Registry.array(body, "rooms"))) {
+        for (JsonObject room : Registry.list(rooms)) {
             for (JsonObject d : Registry.list(Registry.array(room, "devices"))) {
                 String id = Api.str(d, "device_id");
                 String title = Registry.nb(Api.str(d, "title"));
                 remember(activity, id, title);
                 if (id.equals(active)) {
-                    result.done(id, Api.str(room, "name"), title, true);
+                    result.done(id, rooms);
                     return;
                 }
                 if (firstId == null) {
                     firstId = id;
-                    firstRoom = Api.str(room, "name");
-                    firstTitle = title;
                 }
             }
         }
         // Плата без помещения (помещение удалили) на дашборд не попадает: показываем
         // только помещения, иначе после удаления всех помещений висели бы старые показания.
         if (firstId == null) {
-            result.done(null, null, null, true);
+            result.done(null, rooms);
             return;
         }
         ServerConfig.save(activity, ServerConfig.getBaseUrl(activity), firstId);
-        result.done(firstId, firstRoom, firstTitle, true);
+        result.done(firstId, rooms);
     }
 
     static void remember(Context context, String deviceId, String title) {

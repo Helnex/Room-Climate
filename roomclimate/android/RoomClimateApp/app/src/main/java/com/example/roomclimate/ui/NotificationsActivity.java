@@ -21,6 +21,8 @@ import retrofit2.Response;
  * «Аккаунта») и что именно присылать: температура, влажность, потеря и восстановление связи.
  */
 public class NotificationsActivity extends AppCompatActivity {
+    static final String EXTRA_DEVICE_ID = "device_id";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -58,12 +60,15 @@ public class NotificationsActivity extends AppCompatActivity {
 
         // Подсказка с текущими порогами основной платы, как в макете.
         s.note(getString(R.string.notify_note_generic));
-        ApiClient.get(this).getSettings(ServerConfig.getDeviceId(this)).enqueue(new Callback<SettingsResponse>() {
+        String requestedDevice = getIntent().getStringExtra(EXTRA_DEVICE_ID);
+        String deviceId = requestedDevice == null || requestedDevice.isEmpty()
+                ? ServerConfig.getDeviceId(this) : requestedDevice;
+        ApiClient.get(this).getSettings(deviceId).enqueue(new Callback<SettingsResponse>() {
             @Override
             public void onResponse(Call<SettingsResponse> call, Response<SettingsResponse> response) {
                 SettingsResponse l = response.body();
                 if (response.isSuccessful() && l != null) {
-                    s.note(getString(R.string.notify_note, ServerConfig.getDeviceId(NotificationsActivity.this),
+                    s.note(getString(R.string.notify_note, deviceId,
                             Units.temperature(NotificationsActivity.this, l.tempMin),
                             Units.temperature(NotificationsActivity.this, l.tempMax),
                             Math.round(l.humidityMinOrDefault()), Math.round(l.humidityMaxOrDefault())));

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dash_add_room_details">Создайте первую комнату, затем подключите датчик климата.</string>
+    <string name="dash_room_no_sensor">Подключите датчик, чтобы увидеть климат в помещении.</string>
+    <string name="dash_no_sensors">Датчики не подключены</string>
+    <string name="dash_no_measurements">Пока нет показаний</string>
+    <string name="dash_updated">• Обновлено в %1$s</string>
+    <string name="dash_status_comfort">%1$s · комфортно</string>
+    <string name="dash_status_comfort_details">Все показатели в норме. Можно просто выдохнуть.</string>
+    <string name="dash_comfort_range">Комфорт: %1$s – %2$s</string>
+    <string name="dash_metric_ok">• В норме</string>
+    <string name="dash_metric_humidity_ok">• Оптимально</string>
+    <string name="dash_metric_below">• Ниже нормы</string>
+    <string name="dash_metric_above">• Выше нормы</string>
+    <string name="dash_chart_day">Температура за день</string>
+    <string name="dash_chart_hours">Температура за %1$d ч</string>
+    <string name="dash_period_6">6 часов</string>
+    <string name="dash_period_12">12 часов</string>
+    <string name="dash_period_24">24 часа</string>
+    <string name="dash_chart_range">• От %1$s до %2$s</string>
+    <string name="dash_add_metric_confirm">✓ Добавить метрику</string>
+    <string name="dash_metric_choose">Выбор метрики</string>
+</resources>

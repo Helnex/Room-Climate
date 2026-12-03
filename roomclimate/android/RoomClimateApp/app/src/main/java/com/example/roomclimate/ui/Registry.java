@@ -8,8 +8,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Платы и датчики из базы сервера (GET /registry/boards, /registry/sensors): разбор ответа
@@ -46,6 +50,24 @@ final class Registry {
             out.add(e.getAsJsonObject());
         }
         return out;
+    }
+
+    static Map<String, Set<String>> boundMetrics(List<JsonObject> sensors) {
+        Map<String, Set<String>> metricsByBoard = new HashMap<>();
+        for (JsonObject sensor : sensors) {
+            String deviceId = Api.str(obj(sensor, "board"), "device_id");
+            if (!"mine".equals(Api.str(sensor, "status")) || deviceId.isEmpty()) {
+                continue;
+            }
+            Set<String> metricCodes = metricsByBoard.computeIfAbsent(deviceId, boardId -> new HashSet<>());
+            for (JsonObject metric : list(array(sensor, "metrics"))) {
+                String metricCode = Api.str(metric, "code");
+                if (!metricCode.isEmpty()) {
+                    metricCodes.add(metricCode);
+                }
+            }
+        }
+        return metricsByBoard;
     }
 
     static int icon(String sensorType) {
