@@ -1,8 +1,19 @@
 package com.example.roomclimate.ui;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -11,14 +22,29 @@ import androidx.core.content.ContextCompat;
 
 import com.example.roomclimate.R;
 import com.example.roomclimate.models.CurrentTelemetryResponse;
+import com.example.roomclimate.models.HistoryPoint;
+import com.example.roomclimate.models.HistoryResponse;
 import com.example.roomclimate.models.Reading;
 import com.example.roomclimate.models.SettingsResponse;
 import com.example.roomclimate.network.ApiClient;
 import com.example.roomclimate.network.ApiErrors;
 import com.example.roomclimate.network.AppPermissions;
 import com.example.roomclimate.network.ServerConfig;
+import com.example.roomclimate.network.ServerDiscovery;
 import com.example.roomclimate.notify.ClimateMonitorService;
 import com.example.roomclimate.notify.ThresholdChecker;
+import com.example.roomclimate.update.AppUpdate;
+import com.google.gson.JsonObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -26,24 +52,28 @@ import retrofit2.Response;
 
 public class DashboardActivity extends AppCompatActivity {
     private static final long POLL_MS = 10_000L;
+    private static final int CHART_POINTS = 96;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable pollTask = this::refresh;
+    private List<JsonObject> rooms = new ArrayList<>();
+    private List<JsonObject> sensors = new ArrayList<>();
+    private Map<String, Set<String>> boundMetrics;
+    private JsonObject selectedRoom;
+    private String deviceId;
+    private SettingsResponse settings;
+    private int refreshVersion;
+    private int chartHours = 24;
+    private Call<HistoryResponse> historyRequest;
 
-    private TextView tvTemperature;
-    private TextView tvHumidity;
-    private TextView tvStatus;
-    private TextView tvUpdated;
-    private TextView tvConnection;
-    private TextView tvThresholds;
-
-    private Double lastMin;
-    private Double lastMax;
-    private Double lastHumidityMin;
-    private Double lastHumidityMax;
-
-    private String currentDeviceId = "";
-    private java.util.Map<String, java.util.Set<String>> boundMetrics;
+    private TextView roomName;
+    private TextView updated;
+    private TextView status;
+    private TextView statusDetails;
+    private TextView connection;
+    private LinearLayout roomChoices;
+    private LinearLayout metricRows;
+    private ClimateChartView chart;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,17 +82,25 @@ public class DashboardActivity extends AppCompatActivity {
             return;
         }
         setContentView(R.layout.activity_dashboard);
+        roomName = findViewById(R.id.tvRoomName);
+        updated = findViewById(R.id.tvUpdated);
+        status = findViewById(R.id.tvStatus);
+        statusDetails = findViewById(R.id.tvThresholds);
+        connection = findViewById(R.id.tvConnection);
+        roomChoices = findViewById(R.id.dashboardRoomChoices);
+        metricRows = findViewById(R.id.extraMetrics);
+        chart = new ClimateChartView(this);
+        ((FrameLayout) findViewById(R.id.dashboardChart)).addView(chart,
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        tvTemperature = findViewById(R.id.tvTemperature);
-        tvHumidity = findViewById(R.id.tvHumidity);
-        tvStatus = findViewById(R.id.tvStatus);
-        tvUpdated = findViewById(R.id.tvUpdated);
-        tvConnection = findViewById(R.id.tvConnection);
-        tvThresholds = findViewById(R.id.tvThresholds);
-
+        roomName.setOnClickListener(v -> {
+            View picker = findViewById(R.id.dashboardRoomPicker);
+            picker.setVisibility(picker.isShown() ? View.GONE : View.VISIBLE);
+        });
+        findViewById(R.id.btnDashboardNotifications).setOnClickListener(v ->
+                startActivity(new Intent(this, NotificationsActivity.class)));
         findViewById(R.id.btnRefresh).setOnClickListener(v -> refresh());
-        findViewById(R.id.btnAddMetric).setOnClickListener(v ->
-                startActivity(new android.content.Intent(this, AddMetricActivity.class)));
+        findViewById(R.id.dashboardChartPeriod).setOnClickListener(this::pickChartPeriod);
         BottomNav.bind(this, R.id.navDashboard);
         AppPermissions.request(this);
         ClimateMonitorService.start(this);
@@ -72,7 +110,7 @@ public class DashboardActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == AppPermissions.REQUEST_CODE) {
+        if (requestCode == AppPermissions.REQUEST_CODE && connection != null) {
             refresh();
         }
     }
@@ -80,175 +118,256 @@ public class DashboardActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        refresh();
-        com.example.roomclimate.update.AppUpdate.checkIfDue(this);  // новая версия на сервере?
+        if (connection != null) {
+            refresh();
+            AppUpdate.checkIfDue(this);
+        }
     }
 
     @Override
     protected void onPause() {
         handler.removeCallbacksAndMessages(null);
+        refreshVersion++;
+        if (historyRequest != null) {
+            historyRequest.cancel();
+        }
         super.onPause();
     }
 
     private void refresh() {
         handler.removeCallbacks(pollTask);
         handler.postDelayed(pollTask, POLL_MS);
-
+        int requestVersion = ++refreshVersion;
         if (AppPermissions.blocksServer(this)) {
-            tvConnection.setText(R.string.local_network_needed);
-            tvConnection.setTextColor(ContextCompat.getColor(this, R.color.alert_text));
+            showError(getString(R.string.local_network_needed));
             return;
         }
-
-        tvConnection.setText(getString(R.string.connection_checking, ServerConfig.getBaseUrl(this)));
-        // Только плата из своих помещений: после смены аккаунта не показываем чужие показания.
-        ActiveRoom.resolve(this, (deviceId, room, title, known) -> {
-            if (known && deviceId == null) {
-                showNoRooms();
+        ActiveRoom.resolve(this, (activeDevice, availableRooms) -> {
+            if (requestVersion != refreshVersion || isFinishing()) {
                 return;
             }
-            showRoom(room, title);
-            loadSettings(deviceId);
+            if (availableRooms == null) {
+                showError(getString(R.string.status_offline));
+                return;
+            }
+            rooms = Registry.list(availableRooms);
+            JsonObject activeRoom = rooms.stream()
+                    .filter(room -> roomDevices(room).stream().anyMatch(device -> Api.str(device, "device_id").equals(activeDevice)))
+                    .findFirst().orElse(rooms.isEmpty() ? null : rooms.get(0));
+            if (selectedRoom != null && deviceId == null) {
+                String selectedId = Api.str(selectedRoom, "id");
+                activeRoom = rooms.stream().filter(room -> Api.str(room, "id").equals(selectedId))
+                        .findFirst().orElse(activeRoom);
+            }
+            List<JsonObject> activeDevices = roomDevices(activeRoom);
+            String nextDevice = activeDevices.stream().map(device -> Api.str(device, "device_id"))
+                    .filter(id -> id.equals(activeDevice)).findFirst()
+                    .orElse(activeDevices.isEmpty() ? null : Api.str(activeDevices.get(0), "device_id"));
+            showRoom(activeRoom, nextDevice, requestVersion);
         });
     }
 
-    private void showRoom(String room, String title) {
-        TextView tv = findViewById(R.id.tvRoomName);
-        if (room == null && title == null) {
-            tv.setVisibility(android.view.View.GONE);
+    private List<JsonObject> roomDevices(JsonObject room) {
+        return Registry.list(Registry.array(room, "devices"));
+    }
+
+    private void showRoom(JsonObject room, String nextDevice, int requestVersion) {
+        boolean deviceChanged = !Objects.equals(deviceId, nextDevice);
+        selectedRoom = room;
+        deviceId = nextDevice;
+        if (deviceChanged) {
+            settings = null;
+            updated.setText("");
+            renderPrimaryMetrics(null, null);
+            resetChart();
+        }
+
+        findViewById(R.id.dashboardRoomHeader).setVisibility(room == null ? View.GONE : View.VISIBLE);
+        findViewById(R.id.dashboardPrimaryMetrics).setVisibility(deviceId == null ? View.GONE : View.VISIBLE);
+        if (deviceChanged || deviceId == null) {
+            findViewById(R.id.dashboardChartCard).setVisibility(View.GONE);
+        }
+        connection.setVisibility(View.GONE);
+        findViewById(R.id.btnRefresh).setVisibility(View.GONE);
+        roomName.setText(room == null ? "" : Api.str(room, "name"));
+        roomName.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_down, 0);
+        renderRoomChoices();
+        renderSensors();
+        if (deviceId == null) {
+            setStatus(room == null ? getString(R.string.room_add) : getString(R.string.dash_no_sensors),
+                    getString(room == null ? R.string.dash_add_room_details : R.string.dash_room_no_sensor), false);
+            findViewById(R.id.dashboardStatusCard).setOnClickListener(room == null ? v -> addRoom() : v -> addSensor());
+            renderExtras(null);
             return;
         }
-        tv.setVisibility(android.view.View.VISIBLE);
-        tv.setText(room == null ? title : getString(R.string.dev_room_title, room, title));
-        tv.setOnClickListener(v -> startActivity(new android.content.Intent(this, DevicesActivity.class)));
+        findViewById(R.id.dashboardStatusCard).setOnClickListener(null);
+        if (deviceChanged || status.getText().length() == 0) {
+            setStatus(getString(R.string.connection_checking_short), "", false);
+            renderExtras(null);
+        }
+        loadSettings(deviceId, requestVersion);
     }
 
-    /** Помещений с платой нет — вместо чужих или старых показаний подсказка. */
-    private void showNoRooms() {
-        TextView tv = findViewById(R.id.tvRoomName);
-        tv.setVisibility(android.view.View.VISIBLE);
-        tv.setText(R.string.dash_no_rooms_link);
-        tv.setOnClickListener(v -> startActivity(new android.content.Intent(this, DevicesActivity.class)));
-        tvTemperature.setText(R.string.value_placeholder);
-        tvHumidity.setText(R.string.value_placeholder);
-        tvStatus.setText(R.string.dash_no_rooms);
-        tvStatus.setTextColor(ContextCompat.getColor(this, R.color.gray_text));
-        tvUpdated.setText(R.string.updated_never);
-        tvThresholds.setText("");
-        tvConnection.setText(getString(R.string.connection_no_data, ServerConfig.getBaseUrl(this)));
-        tvConnection.setTextColor(ContextCompat.getColor(this, R.color.gray_text));
-        findViewById(R.id.extraMetrics).setVisibility(android.view.View.GONE);
+    private void renderRoomChoices() {
+        roomChoices.removeAllViews();
+        for (JsonObject room : rooms) {
+            int sensorCount = sensorsInRoom(room).size();
+            Rows.choice(roomChoices, R.drawable.ic_home_outline, Api.str(room, "name"),
+                    getResources().getQuantityString(R.plurals.count_sensors, sensorCount, sensorCount),
+                    room.equals(selectedRoom), v -> selectRoom(room));
+        }
     }
 
-    private void loadSettings(String deviceId) {
-        currentDeviceId = deviceId;
-        ApiClient.get(this).getSettings(deviceId).enqueue(new Callback<SettingsResponse>() {
+    private void selectRoom(JsonObject room) {
+        findViewById(R.id.dashboardRoomPicker).setVisibility(View.GONE);
+        if (room.equals(selectedRoom)) {
+            return;
+        }
+        List<JsonObject> devices = roomDevices(room);
+        String roomDeviceId = devices.isEmpty() ? null : Api.str(devices.get(0), "device_id");
+        if (roomDeviceId != null) {
+            ServerConfig.save(this, ServerConfig.getBaseUrl(this), roomDeviceId);
+        }
+        showRoom(room, roomDeviceId, ++refreshVersion);
+    }
+
+    private List<JsonObject> sensorsInRoom(JsonObject room) {
+        List<JsonObject> roomSensors = new ArrayList<>();
+        if (room != null) {
+            String roomId = Api.str(room, "id");
+            for (JsonObject sensor : sensors) {
+                if ("mine".equals(Api.str(sensor, "status")) && roomId.equals(Api.str(Registry.obj(sensor, "room"), "id"))) {
+                    roomSensors.add(sensor);
+                }
+            }
+        }
+        return roomSensors;
+    }
+
+    private void renderSensors() {
+        LinearLayout sensorRows = findViewById(R.id.dashboardSensors);
+        sensorRows.removeAllViews();
+        List<JsonObject> roomSensors = sensorsInRoom(selectedRoom);
+        sensorRows.setVisibility(roomSensors.isEmpty() ? View.GONE : View.VISIBLE);
+        for (JsonObject sensor : roomSensors) {
+            Rows.add(sensorRows, Registry.icon(Api.str(sensor, "type")), Api.str(sensor, "name"),
+                    Registry.metricLabel(this, sensor),
+                    v -> startActivity(new Intent(this, DevicesActivity.class)));
+        }
+    }
+
+    private void addRoom() {
+        startActivity(new Intent(this, NewRoomActivity.class));
+    }
+
+    private void addSensor() {
+        Intent intent = new Intent(this, AddSensorActivity.class);
+        if (selectedRoom != null) {
+            intent.putExtra(AddSensorActivity.EXTRA_ROOM_ID, selectedRoom.get("id").getAsInt());
+        }
+        startActivity(intent);
+    }
+
+    private void addMetric() {
+        Intent intent = new Intent(this, AddMetricActivity.class);
+        if (selectedRoom != null) {
+            intent.putExtra(RoomPickActivity.EXTRA_ROOM_ID, selectedRoom.get("id").getAsInt());
+        }
+        startActivity(intent);
+    }
+
+    private void loadSettings(String requestedDevice, int requestVersion) {
+        ApiClient.get(this).getSettings(requestedDevice).enqueue(new Callback<SettingsResponse>() {
             @Override
             public void onResponse(@NonNull Call<SettingsResponse> call,
                                    @NonNull Response<SettingsResponse> response) {
-                if (SessionGuard.handleUnauthorized(DashboardActivity.this, response)) {
+                if (requestVersion != refreshVersion || SessionGuard.handleUnauthorized(DashboardActivity.this, response)) {
                     return;
                 }
                 if (response.isSuccessful() && response.body() != null) {
-                    lastMin = response.body().tempMin;
-                    lastMax = response.body().tempMax;
-                    lastHumidityMin = response.body().humidityMinOrDefault();
-                    lastHumidityMax = response.body().humidityMaxOrDefault();
-                    tvThresholds.setText(getString(
-                            R.string.thresholds_range,
-                            Units.temperature(DashboardActivity.this, lastMin),
-                            Units.temperature(DashboardActivity.this, lastMax),
-                            lastHumidityMin,
-                            lastHumidityMax
-                    ));
+                    settings = response.body();
                 }
-                loadBoundSensors(deviceId, () -> loadCurrent(deviceId));
+                loadSensors(requestedDevice, requestVersion);
             }
 
             @Override
-            public void onFailure(@NonNull Call<SettingsResponse> call, @NonNull Throwable t) {
-                loadBoundSensors(deviceId, () -> loadCurrent(deviceId));
+            public void onFailure(@NonNull Call<SettingsResponse> call, @NonNull Throwable error) {
+                if (requestVersion == refreshVersion) {
+                    loadSensors(requestedDevice, requestVersion);
+                }
             }
         });
     }
 
-    private boolean hasBound(String deviceId, String metricCode) {
+    private void loadSensors(String requestedDevice, int requestVersion) {
+        ApiClient.get(this).getRegistrySensors().enqueue(new Callback<JsonObject>() {
+            @Override
+            public void onResponse(@NonNull Call<JsonObject> call, @NonNull Response<JsonObject> response) {
+                if (requestVersion != refreshVersion || SessionGuard.handleUnauthorized(DashboardActivity.this, response)) {
+                    return;
+                }
+                if (response.isSuccessful() && response.body() != null) {
+                    sensors = Registry.list(Registry.array(response.body(), "sensors"));
+                    boundMetrics = Registry.boundMetrics(sensors);
+                    renderRoomChoices();
+                    renderSensors();
+                }
+                loadMeasurements(requestedDevice, requestVersion);
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<JsonObject> call, @NonNull Throwable error) {
+                if (requestVersion == refreshVersion) {
+                    loadMeasurements(requestedDevice, requestVersion);
+                }
+            }
+        });
+    }
+
+    private void loadMeasurements(String requestedDevice, int requestVersion) {
+        boolean hasTemperature = hasBoundMetric(requestedDevice, "temperature");
+        findViewById(R.id.dashboardChartCard).setVisibility(hasTemperature ? View.VISIBLE : View.GONE);
+        if (hasTemperature) {
+            loadChart(requestedDevice);
+        } else {
+            resetChart();
+        }
+        loadCurrent(requestedDevice, requestVersion);
+    }
+
+    private boolean hasBoundMetric(String boardId, String metricCode) {
         if (boundMetrics == null) {
             return true;
         }
-        java.util.Set<String> set = boundMetrics.get(deviceId);
-        return set != null && set.contains(metricCode);
+        Set<String> metricCodes = boundMetrics.get(boardId);
+        return metricCodes != null && metricCodes.contains(metricCode);
     }
 
-    private void loadBoundSensors(String deviceId, Runnable onDone) {
-        ApiClient.get(this).getRegistrySensors().enqueue(new Callback<com.google.gson.JsonObject>() {
-            @Override
-            public void onResponse(@NonNull Call<com.google.gson.JsonObject> call,
-                                   @NonNull Response<com.google.gson.JsonObject> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    java.util.Map<String, java.util.Set<String>> map = new java.util.HashMap<>();
-                    com.google.gson.JsonArray sensors = response.body().has("sensors")
-                            ? response.body().getAsJsonArray("sensors")
-                            : new com.google.gson.JsonArray();
-                    for (com.google.gson.JsonElement el : sensors) {
-                        com.google.gson.JsonObject s = el.getAsJsonObject();
-                        if (!"mine".equals(Api.str(s, "status"))) {
-                            continue;
-                        }
-                        if (!s.has("board") || !s.get("board").isJsonObject()) {
-                            continue;
-                        }
-                        String devId = Api.str(s.getAsJsonObject("board"), "device_id");
-                        if (devId.isEmpty()) {
-                            continue;
-                        }
-                        java.util.Set<String> set = map.computeIfAbsent(devId, k -> new java.util.HashSet<>());
-                        if (s.has("metrics") && s.get("metrics").isJsonArray()) {
-                            for (com.google.gson.JsonElement m : s.getAsJsonArray("metrics")) {
-                                String code = Api.str(m.getAsJsonObject(), "code");
-                                if (!code.isEmpty()) {
-                                    set.add(code);
-                                }
-                            }
-                        }
-                    }
-                    boundMetrics = map;
-                }
-                onDone.run();
-            }
-
-            @Override
-            public void onFailure(@NonNull Call<com.google.gson.JsonObject> call, @NonNull Throwable t) {
-                onDone.run();
-            }
-        });
-    }
-
-    private void loadCurrent(String deviceId) {
-        ApiClient.get(this).getCurrent(deviceId).enqueue(new Callback<CurrentTelemetryResponse>() {
+    private void loadCurrent(String requestedDevice, int requestVersion) {
+        ApiClient.get(this).getCurrent(requestedDevice).enqueue(new Callback<CurrentTelemetryResponse>() {
             @Override
             public void onResponse(@NonNull Call<CurrentTelemetryResponse> call,
                                    @NonNull Response<CurrentTelemetryResponse> response) {
-                if (SessionGuard.handleUnauthorized(DashboardActivity.this, response)) {
+                if (requestVersion != refreshVersion || SessionGuard.handleUnauthorized(DashboardActivity.this, response)) {
                     return;
                 }
                 if (response.code() == 404) {
-                    showEmpty();
-                    return;
-                }
-                if (!response.isSuccessful() || response.body() == null) {
+                    showCurrent(null);
+                } else if (response.isSuccessful() && response.body() != null) {
+                    showCurrent(response.body());
+                } else {
                     showError(getString(R.string.connection_http_error, response.code()));
-                    return;
                 }
-                showCurrent(response.body());
             }
 
             @Override
-            public void onFailure(@NonNull Call<CurrentTelemetryResponse> call, @NonNull Throwable t) {
-                showError(ApiErrors.network(t));
-                // Сменилась сеть (дом ↔ мобильный интернет) — ищем сервер заново и сразу обновляем.
-                com.example.roomclimate.network.ServerDiscovery.recover(DashboardActivity.this, url -> {
-                    if (url != null && !isFinishing()) {
+            public void onFailure(@NonNull Call<CurrentTelemetryResponse> call, @NonNull Throwable error) {
+                if (requestVersion != refreshVersion) {
+                    return;
+                }
+                showError(ApiErrors.network(error));
+                ServerDiscovery.recover(DashboardActivity.this, url -> {
+                    if (url != null && requestVersion == refreshVersion && !isFinishing()) {
                         refresh();
                     }
                 });
@@ -257,154 +376,246 @@ public class DashboardActivity extends AppCompatActivity {
     }
 
     private void showCurrent(CurrentTelemetryResponse body) {
-        Reading temperature = hasBound(currentDeviceId, "temperature") ? body.reading("temperature") : null;
-        Reading humidity = hasBound(currentDeviceId, "humidity") ? body.reading("humidity") : null;
-
-        if (temperature != null) {
-            // Единицы — как выбрано в «Настройки → Единицы измерения» (°C / °F).
-            tvTemperature.setText(Units.temperature(this, temperature.value));
-            tvUpdated.setText(getString(R.string.updated_at, Formatters.time(temperature.measuredAt)));
-            applyThreshold(temperature.value);
+        Reading temperature = body == null || !hasBoundMetric(deviceId, "temperature") ? null : body.reading("temperature");
+        Reading humidity = body == null || !hasBoundMetric(deviceId, "humidity") ? null : body.reading("humidity");
+        renderPrimaryMetrics(temperature, humidity);
+        Reading latest = temperature == null ? humidity : temperature;
+        Long measuredAt = latest == null ? null : Formatters.parseTimestamp(latest.measuredAt);
+        updated.setText(measuredAt == null ? "" : getString(R.string.dash_updated,
+                new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(measuredAt))));
+        if (temperature == null && humidity == null) {
+            setStatus(getString(hasBoundMetric(deviceId, "temperature") || hasBoundMetric(deviceId, "humidity")
+                    ? R.string.dash_no_measurements : R.string.dash_no_sensors), "", false);
+        } else if (settings == null) {
+            setStatus(getString(R.string.status_unknown), "", false);
         } else {
-            tvTemperature.setText(R.string.value_placeholder);
-            tvUpdated.setText(R.string.updated_never);
-            tvStatus.setText(hasBound(currentDeviceId, "temperature") || hasBound(currentDeviceId, "humidity")
-                    ? getString(R.string.status_no_temperature)
-                    : "Датчики не подключены");
-            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.gray_text));
+            ThresholdChecker.Status tempStatus = ThresholdChecker.check(
+                    temperature == null ? null : temperature.value, settings.tempMin, settings.tempMax);
+            ThresholdChecker.Status humidityStatus = ThresholdChecker.check(
+                    humidity == null ? null : humidity.value, settings.humidityMinOrDefault(), settings.humidityMaxOrDefault());
+            if (ThresholdChecker.isAlarm(tempStatus)) {
+                String message = tempStatus == ThresholdChecker.Status.ABOVE
+                        ? getString(R.string.status_above, Units.temperature(this, settings.tempMax))
+                        : getString(R.string.status_below, Units.temperature(this, settings.tempMin));
+                setStatus(message, "", true);
+            } else if (ThresholdChecker.isAlarm(humidityStatus)) {
+                String message = humidityStatus == ThresholdChecker.Status.ABOVE
+                        ? getString(R.string.status_humidity_above, settings.humidityMaxOrDefault())
+                        : getString(R.string.status_humidity_below, settings.humidityMinOrDefault());
+                setStatus(message, "", true);
+            } else if (tempStatus == ThresholdChecker.Status.OK && humidityStatus == ThresholdChecker.Status.OK) {
+                setStatus(getString(R.string.dash_status_comfort, Api.str(selectedRoom, "name")),
+                        getString(R.string.dash_status_comfort_details), false);
+            } else {
+                setStatus(getString(R.string.status_unknown), "", false);
+            }
         }
-
-        if (humidity != null) {
-            tvHumidity.setText(getString(R.string.value_with_unit, humidity.value, Formatters.unit(humidity.unit)));
-            applyHumidityThreshold(humidity.value, temperature);
-        } else {
-            tvHumidity.setText(R.string.value_placeholder);
-        }
-
-        tvConnection.setText(getString(
-                R.string.connection_ok,
-                body.source == null ? "api" : body.source,
-                ServerConfig.getBaseUrl(this)
-        ));
-        tvConnection.setTextColor(ContextCompat.getColor(this, R.color.green_primary));
         renderExtras(body);
     }
 
-    /**
-     * Карточка метрик из «Добавить метрику» (CO₂, освещённость, движение). Показания основной
-     * платы берутся из уже полученного ответа, других плат — отдельным запросом на каждую.
-     */
-    private void renderExtras(CurrentTelemetryResponse mainBody) {
-        android.widget.LinearLayout box = findViewById(R.id.extraMetrics);
-        java.util.List<String> entries = Metrics.onDashboard(this);
-        box.removeAllViews();
-        String mainId = ServerConfig.getDeviceId(this);
-        java.util.Map<String, java.util.List<Object[]>> others = new java.util.LinkedHashMap<>();
-        for (String entry : entries) {
-            String deviceId = Metrics.deviceOf(entry);
-            String type = Metrics.typeOf(entry);
-            if (!deviceId.equals(currentDeviceId)) {
+    private void renderPrimaryMetrics(Reading temperature, Reading humidity) {
+        View temperatureCard = findViewById(R.id.dashboardTemperature);
+        View humidityCard = findViewById(R.id.dashboardHumidity);
+        Double tempMin = settings == null ? null : settings.tempMin;
+        Double tempMax = settings == null ? null : settings.tempMax;
+        Double humidMin = settings == null ? null : settings.humidityMinOrDefault();
+        Double humidMax = settings == null ? null : settings.humidityMaxOrDefault();
+        bindMetric(temperatureCard, R.drawable.ic_nav_sensor, getString(R.string.label_temperature),
+                Units.temperature(this, temperature == null ? null : temperature.value),
+                tempMin == null || tempMax == null ? "" : getString(R.string.dash_comfort_range,
+                        Units.temperature(this, tempMin), Units.temperature(this, tempMax)));
+        bindMetric(humidityCard, R.drawable.ic_drop, getString(R.string.label_humidity),
+                humidity == null ? getString(R.string.value_placeholder) : Units.format(humidity.value) + " %",
+                humidMin == null ? "" : getString(R.string.dash_comfort_range, Units.format(humidMin) + " %", Units.format(humidMax) + " %"));
+        bindMetricStatus(temperatureCard, temperature, tempMin, tempMax, R.string.dash_metric_ok);
+        bindMetricStatus(humidityCard, humidity, humidMin, humidMax, R.string.dash_metric_humidity_ok);
+    }
+
+    private void bindMetric(View card, int icon, String label, String value, String detail) {
+        TextView title = card.findViewById(R.id.dashboardMetricTitle);
+        title.setText(label);
+        title.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        ((TextView) card.findViewById(R.id.dashboardMetricValue)).setText(value);
+        TextView detailView = card.findViewById(R.id.dashboardMetricDetail);
+        detailView.setText(detail);
+        detailView.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void bindMetricStatus(View card, Reading reading, Double min, Double max, int normalLabel) {
+        ThresholdChecker.Status readingStatus = ThresholdChecker.check(reading == null ? null : reading.value, min, max);
+        TextView label = card.findViewById(R.id.dashboardMetricStatus);
+        ProgressBar progress = card.findViewById(R.id.dashboardMetricProgress);
+        boolean known = readingStatus != ThresholdChecker.Status.UNKNOWN;
+        label.setVisibility(known ? View.VISIBLE : View.GONE);
+        progress.setVisibility(known ? View.VISIBLE : View.GONE);
+        if (known) {
+            int labelRes = readingStatus == ThresholdChecker.Status.BELOW ? R.string.dash_metric_below
+                    : readingStatus == ThresholdChecker.Status.ABOVE ? R.string.dash_metric_above : normalLabel;
+            label.setText(labelRes);
+            label.setTextColor(ContextCompat.getColor(this, ThresholdChecker.isAlarm(readingStatus)
+                    ? R.color.alert_text : R.color.green_primary));
+            progress.setProgress((int) Math.round(100 * Math.max(0, Math.min(1,
+                    max > min ? (reading.value - min) / (max - min) : 1))));
+        }
+    }
+
+    private void renderExtras(CurrentTelemetryResponse current) {
+        metricRows.removeAllViews();
+        List<JsonObject> devices = roomDevices(selectedRoom);
+        List<View> cards = new ArrayList<>();
+        for (String entry : Metrics.onDashboard(this)) {
+            String entryDevice = Metrics.deviceOf(entry);
+            JsonObject owner = devices.stream().filter(device -> entryDevice.equals(Api.str(device, "device_id")))
+                    .findFirst().orElse(null);
+            if (owner == null) {
                 continue;
             }
-            if (!hasBound(deviceId, type)) {
+            String type = Metrics.typeOf(entry);
+            if (!hasBoundMetric(entryDevice, type)) {
                 Metrics.remove(this, entry);
                 continue;
             }
-            android.view.View row = Rows.add(box, Metrics.icon(type), Metrics.label(this, type),
-                    getString(R.string.value_placeholder),
-                    v -> startActivity(new android.content.Intent(this, AddMetricActivity.class)));
-            TextView sub = row.findViewById(R.id.rowSubtitle);
-            if (deviceId.equals(mainId)) {
-                showExtra(sub, type, mainBody == null ? null : mainBody.reading(type), deviceId, true);
-            } else {
-                others.computeIfAbsent(deviceId, k -> new java.util.ArrayList<>()).add(new Object[]{sub, type});
-            }
+            JsonObject readings = Registry.obj(owner, "readings");
+            Reading live = entryDevice.equals(deviceId) && current != null ? current.reading(type) : null;
+            Double value = live == null ? Registry.number(readings, type) : Double.valueOf(live.value);
+            View card = getLayoutInflater().inflate(R.layout.item_dashboard_metric, metricRows, false);
+            bindMetric(card, Metrics.icon(type), Metrics.label(this, type),
+                    Metrics.value(this, type, value), Api.str(owner, "name"));
+            card.setOnClickListener(v -> addMetric());
+            cards.add(card);
         }
-        box.setVisibility(box.getChildCount() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
-        for (java.util.Map.Entry<String, java.util.List<Object[]>> board : others.entrySet()) {
-            ApiClient.get(this).getCurrent(board.getKey()).enqueue(new Callback<CurrentTelemetryResponse>() {
-                @Override
-                public void onResponse(@NonNull Call<CurrentTelemetryResponse> call,
-                                       @NonNull Response<CurrentTelemetryResponse> response) {
-                    CurrentTelemetryResponse b = response.isSuccessful() ? response.body() : null;
-                    for (Object[] item : board.getValue()) {
-                        String type = (String) item[1];
-                        showExtra((TextView) item[0], type, b == null ? null : b.reading(type), board.getKey(), false);
+        TextView add = new TextView(this);
+        add.setGravity(Gravity.CENTER);
+        add.setBackgroundResource(R.drawable.bg_white_card);
+        add.setTextColor(ContextCompat.getColor(this, R.color.green_primary));
+        add.setTextSize(24);
+        if (cards.isEmpty()) {
+            add.setText("+");
+        } else {
+            SpannableString addLabel = new SpannableString("+\n" + getString(R.string.add_metric));
+            addLabel.setSpan(new RelativeSizeSpan(.55f), 2, addLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            add.setText(addLabel);
+        }
+        add.setContentDescription(getString(selectedRoom == null ? R.string.room_add
+                : deviceId == null ? R.string.sensor_add_button : R.string.add_metric));
+        add.setOnClickListener(v -> {
+            if (selectedRoom == null) {
+                addRoom();
+            } else if (deviceId == null) {
+                addSensor();
+            } else {
+                addMetric();
+            }
+        });
+        cards.add(add);
+        float density = getResources().getDisplayMetrics().density;
+        int gap = Math.round(10 * density);
+        int cardHeight = Math.round((cards.size() == 1 ? 100 : 108) * density);
+        for (View card : cards) {
+            card.setMinimumHeight(cardHeight);
+        }
+        for (int index = 0; index < cards.size(); index += 2) {
+            LinearLayout row = new LinearLayout(this);
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowParams.topMargin = gap;
+            metricRows.addView(row, rowParams);
+            row.addView(cards.get(index), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            second.setMarginStart(gap);
+            row.addView(index + 1 == cards.size() ? new View(this) : cards.get(index + 1), second);
+        }
+    }
+
+    private void pickChartPeriod(View anchor) {
+        PopupMenu periods = new PopupMenu(this, anchor);
+        periods.getMenu().add(0, 6, 0, R.string.dash_period_6);
+        periods.getMenu().add(0, 12, 1, R.string.dash_period_12);
+        periods.getMenu().add(0, 24, 2, R.string.dash_period_24);
+        periods.setOnMenuItemClickListener(period -> {
+            chartHours = period.getItemId();
+            ((TextView) anchor).setText(period.getTitle());
+            ((TextView) findViewById(R.id.dashboardChartTitle)).setText(chartHours == 24
+                    ? getString(R.string.dash_chart_day) : getString(R.string.dash_chart_hours, chartHours));
+            resetChart();
+            if (deviceId != null) {
+                loadChart(deviceId);
+            }
+            return true;
+        });
+        periods.show();
+    }
+
+    private void resetChart() {
+        if (historyRequest != null) {
+            historyRequest.cancel();
+        }
+        chart.setSeries(new ArrayList<>(), 0, 0, Units.symbol(this));
+        ((TextView) findViewById(R.id.dashboardChartSummary)).setText("");
+    }
+
+    private void loadChart(String requestedDevice) {
+        if (historyRequest != null && !historyRequest.isCanceled()) {
+            return;
+        }
+        long end = System.currentTimeMillis();
+        long start = end - chartHours * 3_600_000L;
+        historyRequest = ApiClient.get(this).getHistoryCompact(requestedDevice, Formatters.utc(start), "temperature", CHART_POINTS);
+        historyRequest.enqueue(new Callback<HistoryResponse>() {
+            @Override
+            public void onResponse(@NonNull Call<HistoryResponse> call, @NonNull Response<HistoryResponse> response) {
+                if (call != historyRequest || call.isCanceled()) {
+                    return;
+                }
+                historyRequest = null;
+                if (SessionGuard.handleUnauthorized(DashboardActivity.this, response)) {
+                    return;
+                }
+                HistoryResponse history = response.isSuccessful() ? response.body() : null;
+                List<ClimateChartView.Point> points = new ArrayList<>();
+                if (history != null && history.points != null) {
+                    for (HistoryPoint point : history.points) {
+                        Long timestamp = Formatters.parseTimestamp(point.measuredAt);
+                        if (timestamp != null && Double.isFinite(point.value)) {
+                            points.add(new ClimateChartView.Point(timestamp, Units.shown(DashboardActivity.this, point.value)));
+                        }
                     }
                 }
-
-                @Override
-                public void onFailure(@NonNull Call<CurrentTelemetryResponse> call, @NonNull Throwable t) {
-                    // остаётся «—»
+                points.sort(Comparator.comparingLong(point -> point.time));
+                long compactGap = 2 * (end - start) / CHART_POINTS;
+                chart.setSeries(points, start, end, Units.symbol(DashboardActivity.this), compactGap);
+                TextView summary = findViewById(R.id.dashboardChartSummary);
+                if (points.isEmpty()) {
+                    summary.setText(R.string.dash_no_measurements);
+                } else {
+                    double min = points.stream().mapToDouble(point -> point.value).min().getAsDouble();
+                    double max = points.stream().mapToDouble(point -> point.value).max().getAsDouble();
+                    String unit = Units.symbol(DashboardActivity.this);
+                    summary.setText(getString(R.string.dash_chart_range, Units.format(min) + " " + unit, Units.format(max) + " " + unit));
                 }
-            });
-        }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<HistoryResponse> call, @NonNull Throwable error) {
+                if (call == historyRequest && !call.isCanceled()) {
+                    historyRequest = null;
+                }
+            }
+        });
     }
 
-    private void showExtra(TextView sub, String type, Reading reading, String deviceId, boolean main) {
-        String value = Metrics.value(this, type, reading == null ? null : reading.value);
-        sub.setText(main ? value : getString(R.string.metric_on_board, value, ActiveRoom.title(this, deviceId)));
-    }
-
-    private void applyThreshold(double temperature) {
-        ThresholdChecker.Status status = ThresholdChecker.check(temperature, lastMin, lastMax);
-        int color;
-        String text;
-        switch (status) {
-            case ABOVE:
-                color = R.color.alert_text;
-                text = getString(R.string.status_above, Units.temperature(this, lastMax));
-                break;
-            case BELOW:
-                color = R.color.alert_text;
-                text = getString(R.string.status_below, Units.temperature(this, lastMin));
-                break;
-            case OK:
-                color = R.color.green_primary;
-                text = getString(R.string.status_ok);
-                break;
-            default:
-                color = R.color.gray_text;
-                text = getString(R.string.status_unknown);
-                break;
-        }
-        tvStatus.setText(text);
-        tvStatus.setTextColor(ContextCompat.getColor(this, color));
-    }
-
-    private void applyHumidityThreshold(double humidity, Reading temperature) {
-        ThresholdChecker.Status humidityStatus = ThresholdChecker.check(humidity, lastHumidityMin, lastHumidityMax);
-        if (!ThresholdChecker.isAlarm(humidityStatus)) {
-            return;
-        }
-        ThresholdChecker.Status temperatureStatus = temperature == null
-                ? ThresholdChecker.Status.UNKNOWN
-                : ThresholdChecker.check(temperature.value, lastMin, lastMax);
-        if (ThresholdChecker.isAlarm(temperatureStatus)) {
-            return;
-        }
-        String text = humidityStatus == ThresholdChecker.Status.ABOVE
-                ? getString(R.string.status_humidity_above, lastHumidityMax)
-                : getString(R.string.status_humidity_below, lastHumidityMin);
-        tvStatus.setText(text);
-        tvStatus.setTextColor(ContextCompat.getColor(this, R.color.alert_text));
-    }
-
-    private void showEmpty() {
-        tvTemperature.setText(R.string.value_placeholder);
-        tvHumidity.setText(R.string.value_placeholder);
-        tvStatus.setText(R.string.status_no_data);
-        tvStatus.setTextColor(ContextCompat.getColor(this, R.color.gray_text));
-        tvUpdated.setText(R.string.updated_never);
-        tvConnection.setText(getString(R.string.connection_no_data, ServerConfig.getBaseUrl(this)));
-        tvConnection.setTextColor(ContextCompat.getColor(this, R.color.gray_text));
-        renderExtras(null);
+    private void setStatus(String title, String detail, boolean alarm) {
+        status.setText(title);
+        statusDetails.setText(detail);
+        statusDetails.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
+        findViewById(R.id.dashboardStatusCard).setBackgroundResource(alarm ? R.drawable.rc_status_alert : R.drawable.rc_status_ok);
     }
 
     private void showError(String message) {
-        tvConnection.setText(message);
-        tvConnection.setTextColor(ContextCompat.getColor(this, R.color.alert_text));
-        tvStatus.setText(R.string.status_offline);
-        tvStatus.setTextColor(ContextCompat.getColor(this, R.color.alert_text));
+        connection.setText(message);
+        connection.setTextColor(ContextCompat.getColor(this, R.color.alert_text));
+        connection.setVisibility(View.VISIBLE);
+        findViewById(R.id.btnRefresh).setVisibility(View.VISIBLE);
+        setStatus(getString(R.string.status_offline), "", true);
     }
 }

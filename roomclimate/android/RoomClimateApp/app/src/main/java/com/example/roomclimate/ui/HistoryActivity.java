@@ -34,7 +34,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -1111,52 +1110,6 @@ public class HistoryActivity extends AppCompatActivity {
         }
     }
 
-    private String utc(long timestamp) {
-        SimpleDateFormat format = new SimpleDateFormat(
-                "yyyy-MM-dd'T'HH:mm:ss",
-                Locale.US
-        );
-
-        format.setTimeZone(TimeZone.getTimeZone("UTC"));
-
-        return format.format(new Date(timestamp)) + "+00:00";
-    }
-
-    private Long parseTimestamp(String raw) {
-        if (raw == null) {
-            return null;
-        }
-
-        String normalized = raw.replaceFirst(
-                "\\.([0-9]{3})[0-9]+",
-                ".$1"
-        );
-
-        String[] patterns = {
-                "yyyy-MM-dd'T'HH:mm:ssXXX",
-                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-                "yyyy-MM-dd'T'HH:mm:ss.SSXXX",
-                "yyyy-MM-dd'T'HH:mm:ss.SXXX"
-        };
-
-        for (String pattern : patterns) {
-            SimpleDateFormat format =
-                    new SimpleDateFormat(pattern, Locale.US);
-
-            format.setLenient(false);
-
-            ParsePosition position = new ParsePosition(0);
-            Date date = format.parse(normalized, position);
-
-            if (date != null
-                    && position.getIndex() == normalized.length()) {
-                return date.getTime();
-            }
-        }
-
-        return null;
-    }
-
     private void loadHistory() {
         if (!active || selectedDevice.isEmpty()) {
             return;
@@ -1312,8 +1265,8 @@ public class HistoryActivity extends AppCompatActivity {
         Call<HistoryResponse> call =
                 ApiClient.get(this).getHistory(
                         selectedDevice,
-                        utc(start),
-                        utc(end),
+                        Formatters.utc(start),
+                        Formatters.utc(end),
                         type
                 );
 
@@ -1368,7 +1321,7 @@ public class HistoryActivity extends AppCompatActivity {
                                 continue;
                             }
 
-                            Long time = parseTimestamp(
+                            Long time = Formatters.parseTimestamp(
                                     point.measuredAt
                             );
 

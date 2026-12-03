@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_white_card"
+    android:orientation="vertical"
+    android:padding="13dp">
+    <TextView android:id="@+id/dashboardMetricTitle" style="@style/RC.Text.Caption"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:drawablePadding="6dp" app:drawableTint="@color/green_primary" />
+    <TextView android:id="@+id/dashboardMetricValue" style="@style/RC.Text.Value"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:text="@string/value_placeholder" />
+    <ProgressBar android:id="@+id/dashboardMetricProgress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginVertical="4dp"
+        android:progressDrawable="@drawable/rc_progress" android:visibility="gone" />
+    <TextView android:id="@+id/dashboardMetricDetail" style="@style/RC.Text.Micro"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+    <TextView android:id="@+id/dashboardMetricStatus" style="@style/RC.Text.Micro"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="3dp" android:textColor="@color/green_primary"
+        android:visibility="gone" />
+</LinearLayout>

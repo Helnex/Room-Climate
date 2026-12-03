@@ -41,8 +41,10 @@ public final class Rows {
                               boolean selected, View.OnClickListener onClick) {
         View row = add(parent, icon, title, subtitle, onClick);
         ImageView mark = row.findViewById(R.id.rowChevron);
+        row.setSelected(selected);
         if (selected) {
             mark.setImageResource(R.drawable.ic_check);
+            mark.setVisibility(View.VISIBLE);
             mark.setColorFilter(ContextCompat.getColor(parent.getContext(), R.color.green_primary));
             row.setBackgroundResource(R.drawable.rc_choice_selected);
         } else {

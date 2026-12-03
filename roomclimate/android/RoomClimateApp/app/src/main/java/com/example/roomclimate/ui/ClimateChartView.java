@@ -37,6 +37,7 @@ public class ClimateChartView extends View {
 
     private List<Point> points = Collections.emptyList();
     private String unit = "";
+    private long gapMs = GAP_MS;
 
     private Double comfortMin;
     private Double comfortMax;
@@ -57,8 +58,13 @@ public class ClimateChartView extends View {
             long periodEnd,
             String newUnit
     ) {
+        setSeries(data, periodStart, periodEnd, newUnit, GAP_MS);
+    }
+
+    void setSeries(List<Point> data, long periodStart, long periodEnd, String newUnit, long maxGapMs) {
         points = new ArrayList<>(data);
         unit = newUnit;
+        gapMs = maxGapMs;
 
         setContentDescription(
                 "График: " + points.size()
@@ -264,7 +270,7 @@ public class ClimateChartView extends View {
         for (int i = 1; i <= points.size(); i++) {
             if (i < points.size()
                     && points.get(i).time
-                    - points.get(i - 1).time <= GAP_MS) {
+                    - points.get(i - 1).time <= gapMs) {
                 continue;
             }
 

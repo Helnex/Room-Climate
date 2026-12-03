@@ -29,6 +29,10 @@ public final class Units {
         return AppPrefs.fahrenheit(context) ? toFahrenheit(celsius) : celsius;
     }
 
+    static double celsius(Context context, double displayed) {
+        return AppPrefs.fahrenheit(context) ? (displayed - 32.0) * 5.0 / 9.0 : displayed;
+    }
+
     /** Только символ единицы: «°C» / «°F». */
     public static String symbol(Context context) {
         return AppPrefs.fahrenheit(context) ? "°F" : "°C";

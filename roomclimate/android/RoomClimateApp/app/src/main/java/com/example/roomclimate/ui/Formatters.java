@@ -5,6 +5,7 @@ import android.content.Context;
 import com.example.roomclimate.R;
 
 import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -90,4 +91,50 @@ public final class Formatters {
         int end = trimmed.offsetByCodePoints(0, 1);
         out.append(trimmed.substring(0, end).toUpperCase(Locale.getDefault()));
     }
+    static String utc(long timestamp) {
+        SimpleDateFormat format = new SimpleDateFormat(
+                "yyyy-MM-dd'T'HH:mm:ss",
+                Locale.US
+        );
+
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+
+        return format.format(new Date(timestamp)) + "+00:00";
+    }
+
+    static Long parseTimestamp(String raw) {
+        if (raw == null) {
+            return null;
+        }
+
+        String normalized = raw.replaceFirst(
+                "\\.([0-9]{3})[0-9]+",
+                ".$1"
+        );
+
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SXXX"
+        };
+
+        for (String pattern : patterns) {
+            SimpleDateFormat format =
+                    new SimpleDateFormat(pattern, Locale.US);
+
+            format.setLenient(false);
+
+            ParsePosition position = new ParsePosition(0);
+            Date date = format.parse(normalized, position);
+
+            if (date != null
+                    && position.getIndex() == normalized.length()) {
+                return date.getTime();
+            }
+        }
+
+        return null;
+    }
+
 }

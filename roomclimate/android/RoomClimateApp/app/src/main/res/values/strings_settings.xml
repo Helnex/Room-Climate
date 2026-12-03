@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_add_room_first">Сначала добавьте помещение</string>
+    <string name="settings_empty_details">После подключения датчика здесь можно будет задать комфортные диапазоны и настроить уведомления.</string>
+    <string name="settings_connect_sensor">Подключите датчик климата</string>
+    <string name="settings_values_title">Пороги значений</string>
+    <string name="settings_values_details">Выберите параметр и задайте диапазон, в котором вам комфортно.</string>
+    <string name="settings_parameter">Параметр</string>
+    <string name="settings_metric_tab">%1$s\n%2$s</string>
+    <string name="settings_lower_limit">Нижний порог</string>
+    <string name="settings_upper_limit">Верхний порог</string>
+    <string name="settings_recommended_range">Рекомендуемый диапазон: %1$s–%2$s %3$s</string>
+    <string name="settings_save_changes">Сохранить изменения</string>
+    <string name="settings_reset_thresholds">Вернуть рекомендуемые пороги</string>
+    <string name="settings_more_parameters">Другие параметры появятся после добавления датчика в «Устройствах».</string>
+    <string name="settings_threshold_alerts">Уведомления о порогах</string>
+    <string name="settings_alerts_unavailable">Доступны после подключения датчика</string>
+    <string name="settings_alerts_configure">Настроить уведомления →</string>
+    <string name="settings_alerts_details">Сообщать, если показатель выйдет за заданные границы</string>
+    <string name="settings_temperature_units">Единицы температуры · %1$s</string>
+    <string name="settings_extra">Дополнительные настройки</string>
+    <string name="settings_close_rooms">Закрыть выбор помещения</string>
+    <string name="settings_close_symbol">×</string>
+    <string name="settings_limits_out_of_range">Температура должна быть в пределах от −100 до 200 °C, влажность — от 0 до 100 %%.</string>
+</resources>
