@@ -47,6 +47,5 @@ public class ProfileActivity extends AppCompatActivity {
                 finish();
             }));
         });
-        s.note(getString(R.string.profile_note));
     }
 }
