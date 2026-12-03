@@ -1,0 +1,13 @@
+{
+  "id": "sim-1002",
+  "serial": "1002",
+  "title": "Плата № 1002",
+  "sensors": [
+    {
+      "serial": "1002-1",
+      "type": "climate",
+      "type_name": "Температура и влажность",
+      "default_name": "Климат"
+    }
+  ]
+}

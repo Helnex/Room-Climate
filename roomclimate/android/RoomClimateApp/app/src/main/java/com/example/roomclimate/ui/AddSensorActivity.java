@@ -40,7 +40,7 @@ public class AddSensorActivity extends AppCompatActivity {
     private final ActivityResultLauncher<Intent> pickSensor = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                    loadSensors(result.getData().getStringExtra(SensorPickActivity.EXTRA_SERIAL));
+                    applyPicked(result.getData());
                 }
             });
 
@@ -71,12 +71,33 @@ public class AddSensorActivity extends AppCompatActivity {
 
         findViewById(R.id.sensorCard).setOnClickListener(v -> pickSensor.launch(
                 new Intent(this, SensorPickActivity.class)
-                        .putExtra(SensorPickActivity.EXTRA_SERIAL, sensor == null ? null : Api.str(sensor, "serial"))));
+                        .putExtra(SensorPickActivity.EXTRA_SERIAL, sensor == null ? null : Api.str(sensor, "serial"))
+                        .putExtra(SensorPickActivity.EXTRA_BOARD, board == null ? null : Api.str(board, "device_id"))));
         findViewById(R.id.roomCard).setOnClickListener(v -> openRoomPicker());
         Button add = findViewById(R.id.btnAddSensor);
         add.setOnClickListener(v -> save(add));
-        loadSensors(presetSerial);
+        if (presetSerial != null && savedInstanceState != null) {
+            applySaved(savedInstanceState);
+        }
         loadRooms(presetRoom);
+    }
+
+    private void applyPicked(Intent data) {
+        JsonObject s = new JsonObject();
+        s.addProperty("serial", data.getStringExtra(SensorPickActivity.EXTRA_SERIAL));
+        s.addProperty("type", data.getStringExtra(SensorPickActivity.EXTRA_TYPE));
+        s.addProperty("type_name", data.getStringExtra(SensorPickActivity.EXTRA_TYPE_NAME));
+        s.addProperty("default_name", data.getStringExtra(SensorPickActivity.EXTRA_DEFAULT_NAME));
+        setSensor(s);
+    }
+
+    private void applySaved(Bundle state) {
+        JsonObject s = new JsonObject();
+        s.addProperty("serial", state.getString(SensorPickActivity.EXTRA_SERIAL));
+        s.addProperty("type", state.getString(SensorPickActivity.EXTRA_TYPE));
+        s.addProperty("type_name", state.getString(SensorPickActivity.EXTRA_TYPE_NAME));
+        s.addProperty("default_name", state.getString(SensorPickActivity.EXTRA_DEFAULT_NAME));
+        setSensor(s);
     }
 
     @Override
@@ -89,6 +110,9 @@ public class AddSensorActivity extends AppCompatActivity {
         }
         if (sensor != null) {
             outState.putString(SensorPickActivity.EXTRA_SERIAL, Api.str(sensor, "serial"));
+            outState.putString(SensorPickActivity.EXTRA_TYPE, Api.str(sensor, "type"));
+            outState.putString(SensorPickActivity.EXTRA_TYPE_NAME, Api.str(sensor, "type_name"));
+            outState.putString(SensorPickActivity.EXTRA_DEFAULT_NAME, Api.str(sensor, "default_name"));
         }
     }
 
@@ -223,6 +247,7 @@ public class AddSensorActivity extends AppCompatActivity {
         JsonObject body = new JsonObject();
         body.addProperty("room_id", room.get("id").getAsInt());
         body.addProperty("name", name);
+        body.addProperty("sensor_type", Api.str(sensor, "type"));
         add.setEnabled(false);
         add.postDelayed(() -> add.setEnabled(true), 1500);
         String boardId = Api.str(board, "device_id");

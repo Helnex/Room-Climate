@@ -77,6 +77,10 @@
     <string name="nr_note">%1$s будет привязана к «%2$s».</string>
     <string name="nr_note_no_name">Введите название — выбранная плата будет привязана к помещению.</string>
     <string name="nr_no_free">Свободных плат нет. Новую плату добавляют в базу сервера миграцией.</string>
+    <string name="nr_searching">Ищем плату в сети Wi‑Fi…</string>
+    <string name="nr_no_air">Платы в сети нет. На компьютере запустите python simulate_board.py</string>
+    <string name="ps_scanning">Спрашиваем у платы, какие датчики к ней подключены…</string>
+    <string name="ps_none">Плата не сообщает датчики. Запустите python simulate_sensor.py --board ИД --type climate</string>
     <string name="nr_pick_board">Выберите плату для помещения</string>
     <string name="nr_created">Помещение «%1$s» создано</string>
 
