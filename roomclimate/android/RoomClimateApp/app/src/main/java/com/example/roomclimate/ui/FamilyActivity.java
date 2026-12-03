@@ -52,10 +52,10 @@ public class FamilyActivity extends AppCompatActivity {
             member = "member".equals(Api.str(body, "role"));
             screen.card.removeAllViews();
             if (!member) {
-                Rows.add(screen.card, R.drawable.ic_nav_person, getString(R.string.access_mode_home),
-                        getString(R.string.access_mode_home_sub), v -> saveMode("home"));
-                Rows.add(screen.card, R.drawable.ic_door, getString(R.string.access_mode_warehouse),
-                        getString(R.string.access_mode_warehouse_sub), v -> saveMode("warehouse"));
+                Rows.choice(screen.card, R.drawable.ic_nav_person, getString(R.string.access_mode_home),
+                        getString(R.string.access_mode_home_sub), !warehouse, v -> saveMode("home"));
+                Rows.choice(screen.card, R.drawable.ic_door, getString(R.string.access_mode_warehouse),
+                        getString(R.string.access_mode_warehouse_sub), warehouse, v -> saveMode("warehouse"));
             }
             for (JsonElement e : body.getAsJsonArray("people")) {
                 JsonObject p = e.getAsJsonObject();
@@ -81,6 +81,9 @@ public class FamilyActivity extends AppCompatActivity {
     }
 
     private void saveMode(String mode) {
+        if (warehouse == "warehouse".equals(mode)) {
+            return;
+        }
         UserPrefs.setUsageMode(this, mode);
         JsonObject body = new JsonObject();
         body.addProperty("mode", mode);

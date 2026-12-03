@@ -6,6 +6,8 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
+
 import com.example.roomclimate.R;
 
 /** Строки списка из макета (item_row): иконка, заголовок, подпись, стрелка. */
@@ -31,6 +33,21 @@ public final class Rows {
         }
         row.setContentDescription(subtitle == null ? title : title + ". " + subtitle);
         parent.addView(row);
+        return row;
+    }
+
+    /** Строка-выбор: у выбранного пункта галочка и зелёная подложка, у остальных стрелки нет. */
+    public static View choice(ViewGroup parent, int icon, CharSequence title, CharSequence subtitle,
+                              boolean selected, View.OnClickListener onClick) {
+        View row = add(parent, icon, title, subtitle, onClick);
+        ImageView mark = row.findViewById(R.id.rowChevron);
+        if (selected) {
+            mark.setImageResource(R.drawable.ic_check);
+            mark.setColorFilter(ContextCompat.getColor(parent.getContext(), R.color.green_primary));
+            row.setBackgroundResource(R.drawable.rc_choice_selected);
+        } else {
+            mark.setVisibility(View.INVISIBLE);
+        }
         return row;
     }
 
