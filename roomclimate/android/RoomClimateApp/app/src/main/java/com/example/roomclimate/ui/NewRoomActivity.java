@@ -12,10 +12,15 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.roomclimate.R;
 import com.example.roomclimate.network.ApiClient;
+import com.example.roomclimate.network.BoardScan;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * «Новое помещение» (макет): название + плата из базы сервера → POST /rooms {name, board_id}.
@@ -52,32 +57,43 @@ public class NewRoomActivity extends AppCompatActivity {
         });
         create.setOnClickListener(v -> save());
         ((TextView) findViewById(R.id.tvBoardsGroup)).setText(getString(R.string.nr_boards_group, 0));
+        ((TextView) findViewById(R.id.tvBoardsNote)).setText(R.string.nr_searching);
         loadBoards();
     }
 
     private void loadBoards() {
-        ApiClient.get(this).getRegistryBoards().enqueue(Api.call(this, body -> {
+        new Thread(() -> {
+            Map<String, JSONObject> found = BoardScan.scan(2500);
+            runOnUiThread(() -> showBoards(found));
+        }, "board-scan").start();
+    }
+
+    private void showBoards(java.util.Map<String, JSONObject> found) {
+        ApiClient.get(this).getRooms().enqueue(Api.call(this, body -> {
+            java.util.Map<String, String> taken = new java.util.HashMap<>();
+            for (JsonObject room : Registry.list(Registry.array(body, "rooms"))) {
+                for (JsonObject device : Registry.list(Registry.array(room, "devices"))) {
+                    taken.put(Api.str(device, "device_id"), Api.str(room, "name"));
+                }
+            }
             items.clear();
             boards.clear();
-            for (JsonObject b : Registry.list(Registry.array(body, "boards"))) {
+            boolean anyTaken = false;
+            for (JSONObject raw : found.values()) {
+                JsonObject b = JsonParser.parseString(raw.toString()).getAsJsonObject();
                 items.add(b);
-                String status = Api.str(b, "status");
-                JsonObject room = Registry.obj(b, "room");
-                String sub;
-                if (Registry.bool(b, "selectable")) {
-                    sub = getString("mine".equals(status) ? R.string.board_mine_free : R.string.board_free);
-                } else if (room != null) {
-                    sub = getString(R.string.board_taken_room, Api.str(room, "name"));
+                String roomName = taken.get(Api.str(b, "id"));
+                if (roomName != null) {
+                    anyTaken = true;
+                    boards.add(Registry.nb(Api.str(b, "title")), getString(R.string.board_taken_room, roomName), false);
                 } else {
-                    sub = getString(R.string.board_taken);
+                    boards.add(Registry.nb(Api.str(b, "title")), getString(R.string.board_free), true);
                 }
-                boards.add(Registry.nb(Api.str(b, "title")), sub, Registry.bool(b, "selectable"));
             }
             ((TextView) findViewById(R.id.tvBoardsGroup)).setText(getString(R.string.nr_boards_group, items.size()));
-            // Плату не выбираем за человека: легко случайно занять чужую или настоящую.
             boards.select(-1);
-            int first = boards.firstEnabled();
-            ((TextView) findViewById(R.id.tvBoardsNote)).setText(first < 0 ? R.string.nr_no_free : R.string.nr_taken_note);
+            int note = items.isEmpty() ? R.string.nr_no_air : (anyTaken ? R.string.nr_taken_note : R.string.nr_pick_board);
+            ((TextView) findViewById(R.id.tvBoardsNote)).setText(note);
             updateNote();
         }));
     }
@@ -117,7 +133,7 @@ public class NewRoomActivity extends AppCompatActivity {
         create.setEnabled(false);
         JsonObject body = new JsonObject();
         body.addProperty("name", value);
-        body.addProperty("board_id", Api.str(board, "device_id"));
+        body.addProperty("board_id", Api.str(board, "id"));
         ApiClient.get(this).createRoom(body).enqueue(Api.call(this, room -> {
             Toast.makeText(this, getString(R.string.nr_created, value), Toast.LENGTH_SHORT).show();
             setResult(RESULT_OK, getIntent().putExtra(RESULT_ROOM_ID,

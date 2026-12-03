@@ -241,7 +241,23 @@ def build_router(current_user) -> APIRouter:
                 board = conn.execute("SELECT id, serial, title, room_id FROM devices WHERE id = ? AND serial IS NOT NULL",
                                      (body.board_id,)).fetchone()
                 if board is None:
-                    raise HTTPException(status_code=404, detail="Плата не найдена в базе сервера")
+                    # Показания могли создать плату раньше, без номера. Тогда не вставляем вторую,
+                    # а дописываем номер к уже существующей строке.
+                    serial = body.board_id[-4:] if len(body.board_id) >= 4 else body.board_id
+                    title = f"Плата № {serial}"
+                    conn.execute(
+                        "INSERT OR IGNORE INTO devices(id, name, created_at) VALUES (?, ?, ?)",
+                        (body.board_id, title, db.utc_now()),
+                    )
+                    conn.execute(
+                        "UPDATE devices SET serial = COALESCE(serial, ?), title = COALESCE(title, ?),"
+                        " model = COALESCE(model, ?) WHERE id = ?",
+                        (serial, title, "Сеть", body.board_id),
+                    )
+                    board = conn.execute(
+                        "SELECT id, serial, title, room_id FROM devices WHERE id = ?",
+                        (body.board_id,),
+                    ).fetchone()
                 role = access.role(conn, board["id"], uid)
                 if role is None and access.is_claimed(conn, board["id"]):
                     raise HTTPException(status_code=409, detail="Плата уже занята")

@@ -59,6 +59,8 @@ def check_readings(types: list[str]) -> None:
 class BindIn(BaseModel):
     room_id: int = Field(ge=1)
     name: str | None = Field(default=None, max_length=40)
+    # Если датчика ещё нет в базе — его только что сообщила плата в сети.
+    sensor_type: str | None = Field(default=None, pattern="^(climate|co2|light|motion)$")
 
     @field_validator("name")
     @classmethod
@@ -255,7 +257,13 @@ def build_router(current_user) -> APIRouter:
         try:
             sensor = conn.execute("SELECT * FROM sensor_registry WHERE serial = ?", (serial,)).fetchone()
             if sensor is None:
-                raise HTTPException(status_code=404, detail="Датчик не найден в базе сервера")
+                if not body.sensor_type:
+                    raise HTTPException(status_code=404, detail="Датчик не найден. Его должна сообщить плата в сети")
+                conn.execute(
+                    "INSERT INTO sensor_registry(serial, sensor_type) VALUES (?, ?)",
+                    (serial, body.sensor_type),
+                )
+                sensor = conn.execute("SELECT * FROM sensor_registry WHERE serial = ?", (serial,)).fetchone()
             room = conn.execute("SELECT id, owner_id, name FROM rooms WHERE id = ?", (body.room_id,)).fetchone()
             if room is None or room["owner_id"] != uid:
                 raise HTTPException(status_code=404, detail="Помещение не найдено")
