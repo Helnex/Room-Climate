@@ -73,7 +73,7 @@ class SensorSetupIn(BaseModel):
     room_id: int | None = None
     # climate — температура и влажность (DHT22); co2 — углекислый газ, ppm (MH-Z19);
     # light — освещённость, лк (BH1750); motion — движение (PIR HC-SR501).
-    kind: str = Field(default="climate", pattern="^(climate|co2|light|motion)$")
+    kind: str = Field(default="climate", pattern="^(climate|co2|light|motion|noise)$")
     @field_validator("name")
     @classmethod
     def _name(cls, value: str) -> str:

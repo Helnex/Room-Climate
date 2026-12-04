@@ -61,7 +61,7 @@ class BindIn(BaseModel):
     room_id: int = Field(ge=1)
     name: str | None = Field(default=None, max_length=40)
     # Если датчика ещё нет в базе — его только что сообщила плата в сети.
-    sensor_type: str | None = Field(default=None, pattern="^(climate|co2|light|motion)$")
+    sensor_type: str | None = Field(default=None, pattern="^(climate|co2|light|motion|noise)$")
 
     @field_validator("name")
     @classmethod

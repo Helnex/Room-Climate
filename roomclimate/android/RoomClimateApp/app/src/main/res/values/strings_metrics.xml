@@ -4,10 +4,12 @@
     <string name="metric_co2">Углекислый газ</string>
     <string name="metric_light">Освещённость</string>
     <string name="metric_motion">Движение</string>
+    <string name="metric_noise">Шум</string>
     <string name="metric_co2_value">%1$d ppm</string>
     <string name="metric_light_value">%1$d лк</string>
     <string name="metric_motion_yes">Есть движение</string>
     <string name="metric_motion_no">Нет движения</string>
+    <string name="metric_noise_value">%1$d дБ</string>
 
     <string name="metric_available">Можно добавить</string>
     <string name="metric_tap_add">%1$s · нажмите, чтобы добавить</string>

@@ -336,8 +336,8 @@ public class SettingsActivity extends AppCompatActivity {
                 return new double[] {400, 1000};
             case Metrics.LIGHT:
                 return new double[] {100, 500};
-            case Metrics.MOTION:
-                return new double[] {0, 1};
+            case Metrics.NOISE:
+                return new double[] {30, 55};
             default:
                 return new double[] {Units.shown(this, RECOMMENDED_TEMP_MIN), Units.shown(this, RECOMMENDED_TEMP_MAX)};
         }
@@ -497,7 +497,8 @@ public class SettingsActivity extends AppCompatActivity {
         if (settings.extra != null) {
             for (java.util.Map.Entry<String, java.util.List<Double>> entry : settings.extra.entrySet()) {
                 java.util.List<Double> pair = entry.getValue();
-                if (pair != null && pair.size() == 2 && bound.contains(entry.getKey())) {
+                if (pair != null && pair.size() == 2 && bound.contains(entry.getKey())
+                        && Metrics.EXTRA.contains(entry.getKey())) {
                     extraLimits.put(entry.getKey(), new double[] {pair.get(0), pair.get(1)});
                 }
             }

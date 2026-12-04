@@ -54,7 +54,7 @@ def main():
 
         # Справочники из миграции 002
         t = c.get("/registry/types", headers=a).json()
-        assert [m["code"] for m in t["metrics"]] == ["temperature", "humidity", "co2", "light", "motion"], t
+        assert [m["code"] for m in t["metrics"]] == ["temperature", "humidity", "co2", "light", "motion", "noise"], t
         climate = by(t["sensor_types"], "code", "climate")
         assert [m["code"] for m in climate["metrics"]] == ["temperature", "humidity"], climate
         assert c.get("/registry/types").status_code == 401

@@ -52,6 +52,21 @@ def packet() -> bytes:
     return json.dumps(load(), ensure_ascii=False).encode("utf-8")
 
 
+_motion_until = 0.0
+
+
+def _motion_now() -> int:
+    """0 — рядом никого, 1 — кто-то проходит. Единица держится несколько опросов, не один тик."""
+    global _motion_until
+    now = time.time()
+    if now < _motion_until:
+        return 1
+    if random.random() < 0.22:
+        _motion_until = now + random.uniform(20, 40)
+        return 1
+    return 0
+
+
 def telemetry(server: str, token: str) -> None:
     sensors = load().get("sensors") or []
     readings = []
@@ -65,7 +80,9 @@ def telemetry(server: str, token: str) -> None:
         elif kind == "light":
             readings.append({"type": "light", "value": round(300 + random.uniform(-10, 10), 0), "unit": "lx"})
         elif kind == "motion":
-            readings.append({"type": "motion", "value": 0, "unit": "bool"})
+            readings.append({"type": "motion", "value": _motion_now(), "unit": "bool"})
+        elif kind == "noise":
+            readings.append({"type": "noise", "value": round(42 + random.uniform(-8, 10), 1), "unit": "dB"})
     if not readings or not server:
         return
     body = json.dumps({"device_id": BOARD_ID, "readings": readings}).encode("utf-8")

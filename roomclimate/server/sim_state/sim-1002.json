@@ -26,6 +26,12 @@
       "type": "motion",
       "type_name": "Движение",
       "default_name": "Движение"
+    },
+    {
+      "serial": "1002-5",
+      "type": "noise",
+      "type_name": "Шум",
+      "default_name": "Шум"
     }
   ]
 }

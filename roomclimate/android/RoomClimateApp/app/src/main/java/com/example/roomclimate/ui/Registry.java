@@ -78,6 +78,8 @@ final class Registry {
                 return R.drawable.ic_co2;
             case "motion":
                 return R.drawable.ic_motion;
+            case "noise":
+                return R.drawable.ic_noise;
             default:
                 return R.drawable.ic_wifi;
         }

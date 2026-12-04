@@ -81,6 +81,19 @@
             <LinearLayout android:id="@+id/extraMetrics" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:orientation="vertical" />
 
+            <LinearLayout android:id="@+id/dashboardMotionCard" style="@style/RC.Card"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:orientation="vertical" android:visibility="gone">
+                <TextView style="@style/RC.Text.Section"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/dash_chart_motion" />
+                <TextView android:id="@+id/dashboardMotionSummary" style="@style/RC.Text.Caption"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/dash_motion_window" />
+                <FrameLayout android:id="@+id/dashboardMotionChart" android:layout_width="match_parent"
+                    android:layout_height="136dp" />
+            </LinearLayout>
+
             <LinearLayout android:id="@+id/dashboardChartCard" style="@style/RC.Card"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="12dp" android:orientation="vertical" android:visibility="gone">

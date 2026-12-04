@@ -13,6 +13,8 @@
     <string name="dash_metric_below">• Ниже нормы</string>
     <string name="dash_metric_above">• Выше нормы</string>
     <string name="dash_chart_day">Температура за день</string>
+    <string name="dash_chart_motion">Движение</string>
+    <string name="dash_motion_window">Последние 15 минут</string>
     <string name="dash_chart_hours">Температура за %1$d ч</string>
     <string name="dash_period_6">6 часов</string>
     <string name="dash_period_12">12 часов</string>

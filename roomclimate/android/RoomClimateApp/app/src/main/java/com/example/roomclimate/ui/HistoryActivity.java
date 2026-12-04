@@ -1081,7 +1081,7 @@ public class HistoryActivity extends AppCompatActivity {
                 available.add("humidity");
             }
 
-            for (String extra : Metrics.EXTRA) {
+            for (String extra : Metrics.tracked()) {
                 boolean sends = readings.has(extra)
                         && !readings.get(extra).isJsonNull();
                 boolean configured = extra.equals(kind);

@@ -26,21 +26,21 @@ ALERT_DELAY_SECONDS = int(os.environ.get("ALERT_DELAY_SECONDS", "60"))
 STALE_AFTER_SECONDS = int(os.environ.get("STALE_AFTER_SECONDS", "180"))
 NTFY_URL = os.environ.get("NTFY_URL", "").rstrip("/")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
-HYSTERESIS = {"temperature": 0.5, "humidity": 2.0, "co2": 50.0, "light": 20.0, "motion": 0.0}
+HYSTERESIS = {"temperature": 0.5, "humidity": 2.0, "co2": 50.0, "light": 20.0, "noise": 3.0}
 LABELS = {
     "temperature": "Температура",
     "humidity": "Влажность",
     "co2": "CO₂",
     "light": "Освещённость",
-    "motion": "Движение",
+    "noise": "Шум",
 }
-UNITS = {"temperature": "°C", "humidity": "%", "co2": "ppm", "light": "лк", "motion": ""}
+UNITS = {"temperature": "°C", "humidity": "%", "co2": "ppm", "light": "лк", "noise": "дБ"}
 DEFAULTS = {
     "temperature": (18.0, 26.0),
     "humidity": (30.0, 70.0),
     "co2": (400.0, 1000.0),
     "light": (100.0, 500.0),
-    "motion": (0.0, 1.0),
+    "noise": (30.0, 55.0),
 }
 
 SCHEMA = """
