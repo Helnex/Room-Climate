@@ -70,6 +70,7 @@ public class HistoryActivity extends AppCompatActivity {
     private final TextView[] periodButtons = new TextView[4];
     private final TextView[] statValues = new TextView[3];
 
+    private HistoryUi ui;
     private LinearLayout root;
     private LinearLayout content;
     private LinearLayout controls;
@@ -140,6 +141,7 @@ public class HistoryActivity extends AppCompatActivity {
             }
         }
 
+        ui = new HistoryUi(this);
         buildScreen();
 
         BottomNav.bind(this, R.id.navHistory);
@@ -157,60 +159,12 @@ public class HistoryActivity extends AppCompatActivity {
         }
     }
 
-    private int dp(float value) {
-        return Math.round(
-                value * getResources().getDisplayMetrics().density
-        );
-    }
-
-    private GradientDrawable background(int color, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radius));
-        return drawable;
-    }
-
-    private TextView text(String label, int size, int color) {
-        TextView view = new TextView(this);
-        view.setText(label);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        view.setIncludeFontPadding(false);
-        return view;
-    }
-
-    private LinearLayout column() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        return layout;
-    }
-
-    private void add(
-            LinearLayout parent,
-            View child,
-            int topMargin
-    ) {
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-
-        params.topMargin = dp(topMargin);
-        parent.addView(child, params);
-    }
-
-    private TextView action(String label, Runnable action) {
-        TextView view = text(label, 14, GREEN);
-
-        view.setGravity(Gravity.CENTER);
-        view.setMinHeight(dp(48));
-        view.setPadding(dp(12), dp(12), dp(12), dp(12));
-        view.setBackground(background(0xFFEFF4EB, 12));
-        view.setOnClickListener(v -> action.run());
-
-        return view;
-    }
+    private int dp(float value) { return ui.dp(value); }
+    private GradientDrawable background(int color, int radius) { return ui.background(color, radius); }
+    private TextView text(String label, int size, int color) { return ui.text(label, size, color); }
+    private LinearLayout column() { return ui.column(); }
+    private void add(LinearLayout parent, View child, int topMargin) { ui.add(parent, child, topMargin); }
+    private TextView action(String label, Runnable action) { return ui.action(label, action); }
 
     private void buildScreen() {
         root = column();
@@ -606,115 +560,27 @@ public class HistoryActivity extends AppCompatActivity {
     }
 
     private void openDates() {
-        if (getSupportFragmentManager()
-                .findFragmentByTag("history_dates") != null) {
+        if (getSupportFragmentManager().findFragmentByTag("history_dates") != null) {
             return;
         }
-
-        CalendarConstraints constraints =
-                new CalendarConstraints.Builder()
-                        .setEnd(
-                                MaterialDatePicker
-                                        .todayInUtcMilliseconds()
-                        )
-                        .setValidator(
-                                DateValidatorPointBackward.now()
-                        )
-                        .build();
-
-        MaterialDatePicker.Builder<Pair<Long, Long>> builder =
-                MaterialDatePicker.Builder.dateRangePicker()
-                        .setTheme(
-                                R.style.Theme_RoomClimate_HistoryCalendar
-                        )
-                        .setTitleText(
-                                "Выберите начало и конец периода"
-                        )
-                        .setPositiveButtonText("Показать")
-                        .setNegativeButtonText("Отмена")
-                        .setCalendarConstraints(constraints);
-
-        if (customEnd > customStart) {
-            builder.setSelection(
-                    new Pair<>(
-                            calendarDay(customStart),
-                            calendarDay(customEnd - 1)
-                    )
-            );
-        }
-
         MaterialDatePicker<Pair<Long, Long>> picker =
-                builder.build();
-
+                HistoryDateHelper.buildRangePicker(customStart, customEnd);
         bindPicker(picker);
-
-        picker.show(
-                getSupportFragmentManager(),
-                "history_dates"
-        );
+        picker.show(getSupportFragmentManager(), "history_dates");
     }
 
-    private void bindPicker(
-            MaterialDatePicker<Pair<Long, Long>> picker
-    ) {
+    private void bindPicker(MaterialDatePicker<Pair<Long, Long>> picker) {
         picker.clearOnPositiveButtonClickListeners();
-
         picker.addOnPositiveButtonClickListener(selection -> {
-            if (selection.first == null
-                    || selection.second == null) {
+            if (selection.first == null || selection.second == null) {
                 return;
             }
-
-            customStart = localDay(selection.first, false);
-            customEnd = localDay(selection.second, true);
-
+            customStart = HistoryDateHelper.localDay(selection.first, false);
+            customEnd = HistoryDateHelper.localDay(selection.second, true);
             period = 3;
-
             paintPeriods();
             loadHistory();
         });
-    }
-
-    private long localDay(long utcDay, boolean nextDay) {
-        Calendar utc = Calendar.getInstance(
-                TimeZone.getTimeZone("UTC")
-        );
-
-        utc.setTimeInMillis(utcDay);
-
-        Calendar local = Calendar.getInstance();
-        local.clear();
-
-        local.set(
-                utc.get(Calendar.YEAR),
-                utc.get(Calendar.MONTH),
-                utc.get(Calendar.DAY_OF_MONTH)
-        );
-
-        if (nextDay) {
-            local.add(Calendar.DAY_OF_MONTH, 1);
-        }
-
-        return local.getTimeInMillis();
-    }
-
-    private long calendarDay(long localTime) {
-        Calendar local = Calendar.getInstance();
-        local.setTimeInMillis(localTime);
-
-        Calendar utc = Calendar.getInstance(
-                TimeZone.getTimeZone("UTC")
-        );
-
-        utc.clear();
-
-        utc.set(
-                local.get(Calendar.YEAR),
-                local.get(Calendar.MONTH),
-                local.get(Calendar.DAY_OF_MONTH)
-        );
-
-        return utc.getTimeInMillis();
     }
 
     private void cancelRequests() {
