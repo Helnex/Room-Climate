@@ -46,6 +46,8 @@ class SettingsIn(BaseModel):
     temp_max: float = Field(ge=-100, le=200)
     humidity_min: float = Field(default=30.0, ge=0, le=100)
     humidity_max: float = Field(default=70.0, ge=0, le=100)
+    # Пороги остальных показателей: {"co2": [400, 1000], "light": [100, 500]}.
+    extra: dict[str, list[float]] | None = None
 
 
 class RegisterIn(BaseModel):

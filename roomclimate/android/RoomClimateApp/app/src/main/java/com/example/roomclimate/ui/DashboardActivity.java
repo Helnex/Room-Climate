@@ -517,11 +517,11 @@ public class DashboardActivity extends AppCompatActivity {
         for (int index = 0; index < cards.size(); index += 2) {
             LinearLayout row = new LinearLayout(this);
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ViewGroup.LayoutParams.MATCH_PARENT, cardHeight);
             rowParams.topMargin = gap;
             metricRows.addView(row, rowParams);
-            row.addView(cards.get(index), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-            LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            row.addView(cards.get(index), new LinearLayout.LayoutParams(0, cardHeight, 1));
+            LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, cardHeight, 1);
             second.setMarginStart(gap);
             row.addView(index + 1 == cards.size() ? new View(this) : cards.get(index + 1), second);
         }
@@ -549,6 +549,7 @@ public class DashboardActivity extends AppCompatActivity {
     private void resetChart() {
         if (historyRequest != null) {
             historyRequest.cancel();
+            historyRequest = null;
         }
         chart.setSeries(new ArrayList<>(), 0, 0, Units.symbol(this));
         ((TextView) findViewById(R.id.dashboardChartSummary)).setText("");
