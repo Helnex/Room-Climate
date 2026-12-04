@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import sqlite3
@@ -391,6 +392,7 @@ def get_settings(device_id: str = Query(default="pi-1", max_length=64), user=Dep
             "temp_max": 26.0,
             "humidity_min": 30.0,
             "humidity_max": 70.0,
+            "extra": {},
             "saved": False,
         }
     return {
@@ -399,6 +401,7 @@ def get_settings(device_id: str = Query(default="pi-1", max_length=64), user=Dep
         "temp_max": row["temp_max"],
         "humidity_min": row["humidity_min"] if row["humidity_min"] is not None else 30.0,
         "humidity_max": row["humidity_max"] if row["humidity_max"] is not None else 70.0,
+        "extra": _extra_thresholds(row),
         "saved": True,
     }
 
@@ -420,6 +423,10 @@ def put_settings(
             status_code=400,
             detail="Минимальная влажность должна быть меньше максимальной",
         )
+    extra = body.extra or {}
+    for metric, pair in extra.items():
+        if not isinstance(pair, list) or len(pair) != 2 or pair[0] >= pair[1]:
+            raise HTTPException(status_code=400, detail=f"Некорректный порог: {metric}")
     conn = db.connect()
     try:
         db.put_settings(
@@ -429,6 +436,7 @@ def put_settings(
             body.temp_max,
             body.humidity_min,
             body.humidity_max,
+            json.dumps(extra, ensure_ascii=False),
         )
         conn.commit()
     finally:
@@ -439,8 +447,20 @@ def put_settings(
         "temp_max": body.temp_max,
         "humidity_min": body.humidity_min,
         "humidity_max": body.humidity_max,
+        "extra": extra,
         "saved": True,
     }
+
+
+def _extra_thresholds(row) -> dict:
+    raw = row["extra_thresholds"] if row is not None and "extra_thresholds" in row.keys() else None
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 # Аналитика, устройства, экспорт CSV, страница подключения — app/extras.py

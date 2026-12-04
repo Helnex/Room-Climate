@@ -39,6 +39,7 @@ import com.google.gson.JsonObject;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -53,6 +54,7 @@ import retrofit2.Response;
 public class DashboardActivity extends AppCompatActivity {
     private static final long POLL_MS = 10_000L;
     private static final int CHART_POINTS = 96;
+    private static final long MOTION_WINDOW_MS = 15 * 60_000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable pollTask = this::refresh;
@@ -64,7 +66,7 @@ public class DashboardActivity extends AppCompatActivity {
     private SettingsResponse settings;
     private int refreshVersion;
     private int chartHours = 24;
-    private Call<HistoryResponse> historyRequest;
+    private final Map<String, Call<HistoryResponse>> chartCalls = new HashMap<>();
 
     private TextView roomName;
     private TextView updated;
@@ -74,6 +76,7 @@ public class DashboardActivity extends AppCompatActivity {
     private LinearLayout roomChoices;
     private LinearLayout metricRows;
     private ClimateChartView chart;
+    private ClimateChartView motionChart;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,6 +94,11 @@ public class DashboardActivity extends AppCompatActivity {
         metricRows = findViewById(R.id.extraMetrics);
         chart = new ClimateChartView(this);
         ((FrameLayout) findViewById(R.id.dashboardChart)).addView(chart,
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        motionChart = new ClimateChartView(this);
+        motionChart.setAxis(0.0, 1.0);
+        motionChart.setPinnedWindow(true);
+        ((FrameLayout) findViewById(R.id.dashboardMotionChart)).addView(motionChart,
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         roomName.setOnClickListener(v -> {
@@ -128,9 +136,10 @@ public class DashboardActivity extends AppCompatActivity {
     protected void onPause() {
         handler.removeCallbacksAndMessages(null);
         refreshVersion++;
-        if (historyRequest != null) {
-            historyRequest.cancel();
+        for (Call<HistoryResponse> call : chartCalls.values()) {
+            call.cancel();
         }
+        chartCalls.clear();
         super.onPause();
     }
 
@@ -186,6 +195,7 @@ public class DashboardActivity extends AppCompatActivity {
         findViewById(R.id.dashboardPrimaryMetrics).setVisibility(deviceId == null ? View.GONE : View.VISIBLE);
         if (deviceChanged || deviceId == null) {
             findViewById(R.id.dashboardChartCard).setVisibility(View.GONE);
+            findViewById(R.id.dashboardMotionCard).setVisibility(View.GONE);
         }
         connection.setVisibility(View.GONE);
         findViewById(R.id.btnRefresh).setVisibility(View.GONE);
@@ -330,7 +340,15 @@ public class DashboardActivity extends AppCompatActivity {
         if (hasTemperature) {
             loadChart(requestedDevice);
         } else {
-            resetChart();
+            clearSeries("temperature", chart, R.id.dashboardChartSummary);
+        }
+        boolean showMotion = hasBoundMetric(requestedDevice, Metrics.MOTION)
+                && Metrics.isOnDashboard(this, requestedDevice, Metrics.MOTION);
+        findViewById(R.id.dashboardMotionCard).setVisibility(showMotion ? View.VISIBLE : View.GONE);
+        if (showMotion) {
+            loadSeries(requestedDevice, Metrics.MOTION, motionChart, R.id.dashboardMotionSummary, "", false, MOTION_WINDOW_MS);
+        } else {
+            clearSeries(Metrics.MOTION, motionChart, R.id.dashboardMotionSummary);
         }
         loadCurrent(requestedDevice, requestVersion);
     }
@@ -471,16 +489,31 @@ public class DashboardActivity extends AppCompatActivity {
                 continue;
             }
             String type = Metrics.typeOf(entry);
-            if (!hasBoundMetric(entryDevice, type)) {
-                Metrics.remove(this, entry);
+            if (Metrics.MOTION.equals(type) || !hasBoundMetric(entryDevice, type)) {
+                if (!hasBoundMetric(entryDevice, type)) {
+                    Metrics.remove(this, entry);
+                }
                 continue;
             }
             JsonObject readings = Registry.obj(owner, "readings");
             Reading live = entryDevice.equals(deviceId) && current != null ? current.reading(type) : null;
             Double value = live == null ? Registry.number(readings, type) : Double.valueOf(live.value);
             View card = getLayoutInflater().inflate(R.layout.item_dashboard_metric, metricRows, false);
+            double[] band = limitsOf(type);
+            String unit = Metrics.unit(type);
+            String detail = band == null ? Api.str(owner, "name")
+                    : getString(R.string.dash_comfort_range,
+                    Units.format(band[0]) + " " + unit, Units.format(band[1]) + " " + unit);
             bindMetric(card, Metrics.icon(type), Metrics.label(this, type),
-                    Metrics.value(this, type, value), Api.str(owner, "name"));
+                    Metrics.value(this, type, value), detail);
+            TextView valueView = card.findViewById(R.id.dashboardMetricValue);
+            valueView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26);
+            valueView.setMaxLines(2);
+            ((TextView) card.findViewById(R.id.dashboardMetricTitle)).setMaxLines(2);
+            ((TextView) card.findViewById(R.id.dashboardMetricDetail)).setMaxLines(3);
+            if (band != null) {
+                bindMetricStatus(card, live != null ? live : readingOf(value), band[0], band[1], R.string.dash_metric_ok);
+            }
             card.setOnClickListener(v -> addMetric());
             cards.add(card);
         }
@@ -510,21 +543,62 @@ public class DashboardActivity extends AppCompatActivity {
         cards.add(add);
         float density = getResources().getDisplayMetrics().density;
         int gap = Math.round(10 * density);
-        int cardHeight = Math.round((cards.size() == 1 ? 100 : 108) * density);
-        for (View card : cards) {
-            card.setMinimumHeight(cardHeight);
-        }
+        add.setMinimumHeight(Math.round(108 * density));
         for (int index = 0; index < cards.size(); index += 2) {
             LinearLayout row = new LinearLayout(this);
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rowParams.topMargin = gap;
             metricRows.addView(row, rowParams);
-            row.addView(cards.get(index), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-            LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            row.addView(cards.get(index), new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             second.setMarginStart(gap);
             row.addView(index + 1 == cards.size() ? new View(this) : cards.get(index + 1), second);
+            row.post(() -> {
+                int height = 0;
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    height = Math.max(height, row.getChildAt(i).getHeight());
+                }
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    View child = row.getChildAt(i);
+                    ViewGroup.LayoutParams params = child.getLayoutParams();
+                    if (height > 0 && params.height != height) {
+                        params.height = height;
+                        child.setLayoutParams(params);
+                    }
+                }
+            });
         }
+    }
+
+    private Reading readingOf(Double value) {
+        if (value == null) {
+            return null;
+        }
+        Reading reading = new Reading();
+        reading.value = value;
+        return reading;
+    }
+
+    private double[] limitsOf(String type) {
+        if (settings != null && settings.extra != null) {
+            java.util.List<Double> pair = settings.extra.get(type);
+            if (pair != null && pair.size() == 2) {
+                return new double[] {pair.get(0), pair.get(1)};
+            }
+        }
+        if (Metrics.CO2.equals(type)) {
+            return new double[] {400, 1000};
+        }
+        if (Metrics.LIGHT.equals(type)) {
+            return new double[] {100, 500};
+        }
+        if (Metrics.NOISE.equals(type)) {
+            return new double[] {30, 55};
+        }
+        return null;
     }
 
     private void pickChartPeriod(View anchor) {
@@ -537,7 +611,7 @@ public class DashboardActivity extends AppCompatActivity {
             ((TextView) anchor).setText(period.getTitle());
             ((TextView) findViewById(R.id.dashboardChartTitle)).setText(chartHours == 24
                     ? getString(R.string.dash_chart_day) : getString(R.string.dash_chart_hours, chartHours));
-            resetChart();
+            clearSeries("temperature", chart, R.id.dashboardChartSummary);
             if (deviceId != null) {
                 loadChart(deviceId);
             }
@@ -547,27 +621,47 @@ public class DashboardActivity extends AppCompatActivity {
     }
 
     private void resetChart() {
-        if (historyRequest != null) {
-            historyRequest.cancel();
+        clearSeries("temperature", chart, R.id.dashboardChartSummary);
+        clearSeries(Metrics.MOTION, motionChart, R.id.dashboardMotionSummary);
+    }
+
+    private void clearSeries(String metric, ClimateChartView view, int summaryId) {
+        Call<HistoryResponse> current = chartCalls.remove(metric);
+        if (current != null) {
+            current.cancel();
         }
-        chart.setSeries(new ArrayList<>(), 0, 0, Units.symbol(this));
-        ((TextView) findViewById(R.id.dashboardChartSummary)).setText("");
+        if (view != null) {
+            view.setSeries(new ArrayList<>(), 0, 0, "");
+        }
+        TextView summary = findViewById(summaryId);
+        if (summary != null) {
+            summary.setText("");
+        }
     }
 
     private void loadChart(String requestedDevice) {
-        if (historyRequest != null && !historyRequest.isCanceled()) {
+        loadSeries(requestedDevice, "temperature", chart, R.id.dashboardChartSummary,
+                Units.symbol(this), true, chartHours * 3_600_000L);
+    }
+
+    private void loadSeries(String requestedDevice, String metric, ClimateChartView view, int summaryId,
+                            String unit, boolean temperature, long windowMs) {
+        Call<HistoryResponse> previous = chartCalls.get(metric);
+        if (previous != null && !previous.isCanceled()) {
             return;
         }
         long end = System.currentTimeMillis();
-        long start = end - chartHours * 3_600_000L;
-        historyRequest = ApiClient.get(this).getHistoryCompact(requestedDevice, Formatters.utc(start), "temperature", CHART_POINTS);
-        historyRequest.enqueue(new Callback<HistoryResponse>() {
+        long start = end - windowMs;
+        Call<HistoryResponse> request = ApiClient.get(this).getHistoryCompact(
+                requestedDevice, Formatters.utc(start), metric, CHART_POINTS);
+        chartCalls.put(metric, request);
+        request.enqueue(new Callback<HistoryResponse>() {
             @Override
             public void onResponse(@NonNull Call<HistoryResponse> call, @NonNull Response<HistoryResponse> response) {
-                if (call != historyRequest || call.isCanceled()) {
+                if (call != chartCalls.get(metric) || call.isCanceled()) {
                     return;
                 }
-                historyRequest = null;
+                chartCalls.remove(metric);
                 if (SessionGuard.handleUnauthorized(DashboardActivity.this, response)) {
                     return;
                 }
@@ -577,28 +671,32 @@ public class DashboardActivity extends AppCompatActivity {
                     for (HistoryPoint point : history.points) {
                         Long timestamp = Formatters.parseTimestamp(point.measuredAt);
                         if (timestamp != null && Double.isFinite(point.value)) {
-                            points.add(new ClimateChartView.Point(timestamp, Units.shown(DashboardActivity.this, point.value)));
+                            double shown = temperature ? Units.shown(DashboardActivity.this, point.value) : point.value;
+                            points.add(new ClimateChartView.Point(timestamp, shown));
                         }
                     }
                 }
                 points.sort(Comparator.comparingLong(point -> point.time));
                 long compactGap = 2 * (end - start) / CHART_POINTS;
-                chart.setSeries(points, start, end, Units.symbol(DashboardActivity.this), compactGap);
-                TextView summary = findViewById(R.id.dashboardChartSummary);
-                if (points.isEmpty()) {
+                view.setSeries(points, start, end, unit, compactGap);
+                TextView summary = findViewById(summaryId);
+                if (Metrics.MOTION.equals(metric)) {
+                    summary.setText(points.isEmpty() ? R.string.dash_no_measurements : R.string.dash_motion_window);
+                } else if (points.isEmpty()) {
                     summary.setText(R.string.dash_no_measurements);
                 } else {
                     double min = points.stream().mapToDouble(point -> point.value).min().getAsDouble();
                     double max = points.stream().mapToDouble(point -> point.value).max().getAsDouble();
-                    String unit = Units.symbol(DashboardActivity.this);
-                    summary.setText(getString(R.string.dash_chart_range, Units.format(min) + " " + unit, Units.format(max) + " " + unit));
+                    String suffix = unit.isEmpty() ? "" : " " + unit;
+                    summary.setText(getString(R.string.dash_chart_range,
+                            Units.format(min) + suffix, Units.format(max) + suffix));
                 }
             }
 
             @Override
             public void onFailure(@NonNull Call<HistoryResponse> call, @NonNull Throwable error) {
-                if (call == historyRequest && !call.isCanceled()) {
-                    historyRequest = null;
+                if (call == chartCalls.get(metric) && !call.isCanceled()) {
+                    chartCalls.remove(metric);
                 }
             }
         });

@@ -10,6 +10,7 @@
   co2    — MH-Z19B по UART (/dev/serial0, 9600 бод), ppm.  Нужен pyserial и включённый UART.
   light  — BH1750 по I2C (шина 1, адрес 0x23), лк.          Нужен smbus2 и включённый I2C.
   motion — PIR HC-SR501 на GPIO (MOTION_PIN, по умолчанию D17), 1 — есть движение, 0 — нет.
+  noise  — уровень шума, дБ (в режиме fake; отдельного модуля на плате пока нет).
 
 В режиме SENSOR=fake (или auto без библиотек/железа) — правдоподобные тестовые значения.
 """
@@ -28,7 +29,7 @@ MOTION_PIN = os.environ.get("MOTION_PIN", "D17").strip().upper()
 # а сборщик опрашивает раз в PERIOD_SEC и иначе пропустил бы его.
 MOTION_HOLD_SEC = float(os.environ.get("MOTION_HOLD_SEC", "60"))
 
-KINDS = ("co2", "light", "motion")
+KINDS = ("co2", "light", "motion", "noise")
 AUTO = "auto"
 # Какие датчики умеем найти сами (отвечают на запрос по UART / I2C).
 DETECTABLE = ("co2", "light")
@@ -56,7 +57,7 @@ def parse_kinds(raw: str) -> list[str]:
 
 
 def reading(kind: str, value: float) -> dict:
-    unit = {"co2": "ppm", "light": "lx", "motion": "bool"}[kind]
+    unit = {"co2": "ppm", "light": "lx", "motion": "bool", "noise": "dB"}[kind]
     return {"type": kind, "value": value, "unit": unit}
 
 
@@ -218,6 +219,8 @@ class FakeExtra:
             return reading("co2", random.randint(550, 900))
         if self.kind == "light":
             return reading("light", round(random.uniform(250, 450), 1))
+        if self.kind == "noise":
+            return reading("noise", round(random.uniform(32, 58), 1))
         return reading("motion", 1 if random.random() < 0.3 else 0)
 
     def poll(self) -> None:

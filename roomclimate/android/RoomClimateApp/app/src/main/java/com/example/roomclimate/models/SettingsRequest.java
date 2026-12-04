@@ -11,6 +11,7 @@ public class SettingsRequest {
     public double humidityMin;
     @SerializedName("humidity_max")
     public double humidityMax;
+    public java.util.Map<String, java.util.List<Double>> extra;
 
     public SettingsRequest() {}
 

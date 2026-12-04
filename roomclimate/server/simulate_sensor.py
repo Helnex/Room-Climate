@@ -21,6 +21,7 @@ KINDS = {
     "co2": ("Углекислый газ", "CO₂"),
     "light": ("Освещённость", "Свет"),
     "motion": ("Движение", "Движение"),
+    "noise": ("Шум", "Шум"),
 }
 
 
@@ -35,7 +36,7 @@ def main() -> None:
     board = arg("--board")
     kind = arg("--type")
     if kind not in KINDS:
-        raise SystemExit("type: climate, co2, light или motion")
+        raise SystemExit("type: climate, co2, light, motion или noise")
     path = os.path.join(STATE, board + ".json")
     if not os.path.exists(path):
         raise SystemExit(f"сначала запустите плату: python simulate_board.py --id {board}")

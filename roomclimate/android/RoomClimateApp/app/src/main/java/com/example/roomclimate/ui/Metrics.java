@@ -23,15 +23,23 @@ public final class Metrics {
     public static final String CO2 = "co2";
     public static final String LIGHT = "light";
     public static final String MOTION = "motion";
-    /** Показатели, которые можно добавить на дашборд, в порядке показа. */
-    public static final List<String> EXTRA = Arrays.asList(CO2, LIGHT, MOTION);
+    public static final String NOISE = "noise";
+    /** Показатели с порогами и плиткой. Движение сюда не входит: у него график 0/1 и нет порогов. */
+    public static final List<String> EXTRA = Arrays.asList(CO2, LIGHT, NOISE);
 
     private static final String KEY = "dashboard_metrics";
 
     private Metrics() {}
 
     public static boolean isExtra(String type) {
-        return EXTRA.contains(type);
+        return EXTRA.contains(type) || MOTION.equals(type);
+    }
+
+    /** Показатели, для которых есть история: плитки и движение. */
+    public static List<String> tracked() {
+        List<String> types = new ArrayList<>(EXTRA);
+        types.add(MOTION);
+        return types;
     }
 
     public static String label(Context context, String type) {
@@ -42,6 +50,8 @@ public final class Metrics {
                 return context.getString(R.string.metric_light);
             case MOTION:
                 return context.getString(R.string.metric_motion);
+            case NOISE:
+                return context.getString(R.string.metric_noise);
             default:
                 return Formatters.sensor(context, type);
         }
@@ -54,6 +64,8 @@ public final class Metrics {
                 return "ppm";
             case LIGHT:
                 return "лк";
+            case NOISE:
+                return "дБ";
             default:
                 return "";
         }
@@ -67,6 +79,8 @@ public final class Metrics {
                 return R.drawable.ic_light;
             case MOTION:
                 return R.drawable.ic_motion;
+            case NOISE:
+                return R.drawable.ic_noise;
             default:
                 return R.drawable.ic_nav_sensor;
         }
@@ -82,6 +96,8 @@ public final class Metrics {
                 return context.getString(R.string.metric_co2_value, Math.round(value));
             case LIGHT:
                 return context.getString(R.string.metric_light_value, Math.round(value));
+            case NOISE:
+                return context.getString(R.string.metric_noise_value, Math.round(value));
             case MOTION:
                 return context.getString(value >= 0.5 ? R.string.metric_motion_yes : R.string.metric_motion_no);
             default:

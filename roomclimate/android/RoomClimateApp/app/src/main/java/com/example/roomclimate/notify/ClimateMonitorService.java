@@ -201,6 +201,26 @@ public class ClimateMonitorService extends Service {
                     humidity.measuredAt
             );
         }
+        if (settings.extra == null) {
+            return;
+        }
+        for (java.util.Map.Entry<String, java.util.List<Double>> entry : settings.extra.entrySet()) {
+            java.util.List<Double> pair = entry.getValue();
+            Reading reading = body.reading(entry.getKey());
+            if (reading == null || pair == null || pair.size() != 2) {
+                continue;
+            }
+            ThresholdNotifier.notifyIfNeeded(
+                    this,
+                    entry.getKey(),
+                    com.example.roomclimate.ui.Metrics.label(this, entry.getKey()),
+                    reading.value,
+                    pair.get(0),
+                    pair.get(1),
+                    reading.unit == null ? com.example.roomclimate.ui.Metrics.unit(entry.getKey()) : reading.unit,
+                    reading.measuredAt
+            );
+        }
     }
 
     private void finishPoll() {

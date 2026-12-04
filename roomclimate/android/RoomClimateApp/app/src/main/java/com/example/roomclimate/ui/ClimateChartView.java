@@ -38,9 +38,14 @@ public class ClimateChartView extends View {
     private List<Point> points = Collections.emptyList();
     private String unit = "";
     private long gapMs = GAP_MS;
+    private long windowStart;
+    private long windowEnd;
+    private boolean pinWindow;
 
     private Double comfortMin;
     private Double comfortMax;
+    private Double axisMin;
+    private Double axisMax;
 
     public ClimateChartView(Context context) {
         super(context);
@@ -49,6 +54,18 @@ public class ClimateChartView extends View {
     public void setComfort(Double min, Double max) {
         comfortMin = min;
         comfortMax = max;
+        invalidate();
+    }
+
+    /** Ось времени всегда на весь переданный период, а не только между первой и последней точкой. */
+    public void setPinnedWindow(boolean pin) {
+        pinWindow = pin;
+    }
+
+    /** Фиксированная шкала, например 0…1 у движения. null — шкала по данным. */
+    public void setAxis(Double min, Double max) {
+        axisMin = min;
+        axisMax = max;
         invalidate();
     }
 
@@ -65,6 +82,8 @@ public class ClimateChartView extends View {
         points = new ArrayList<>(data);
         unit = newUnit;
         gapMs = maxGapMs;
+        windowStart = periodStart;
+        windowEnd = periodEnd;
 
         setContentDescription(
                 "График: " + points.size()
@@ -137,15 +156,18 @@ public class ClimateChartView extends View {
             max = Math.max(max, point.value);
         }
 
-        if (comfortMin != null && comfortMax != null) {
-            min = Math.min(min, comfortMin);
-            max = Math.max(max, comfortMax);
+        if (axisMin != null && axisMax != null && axisMax > axisMin) {
+            min = axisMin;
+            max = axisMax;
+        } else {
+            if (comfortMin != null && comfortMax != null) {
+                min = Math.min(min, comfortMin);
+                max = Math.max(max, comfortMax);
+            }
+            double padding = Math.max(0.5, (max - min) * 0.12);
+            min -= padding;
+            max += padding;
         }
-
-        double padding = Math.max(0.5, (max - min) * 0.12);
-
-        min -= padding;
-        max += padding;
 
         Locale ru = new Locale("ru", "RU");
 
@@ -211,8 +233,8 @@ public class ClimateChartView extends View {
         paint.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(unit, 0, dp(12), paint);
 
-        long first = points.get(0).time;
-        long last = points.get(points.size() - 1).time;
+        long first = pinWindow && windowEnd > windowStart ? windowStart : points.get(0).time;
+        long last = pinWindow && windowEnd > windowStart ? windowEnd : points.get(points.size() - 1).time;
 
         String pattern = last - first > 86_400_000L
                 ? "dd.MM HH:mm"

@@ -79,6 +79,7 @@ def init_db() -> None:
         )
         _ensure_column(conn, "settings", "humidity_min", "REAL NOT NULL DEFAULT 30")
         _ensure_column(conn, "settings", "humidity_max", "REAL NOT NULL DEFAULT 70")
+        _ensure_column(conn, "settings", "extra_thresholds", "TEXT")
         from app import access, alerts, home, recovery  # владельцы, тревоги, «Мой дом», пароль
 
         access.init(conn)
@@ -316,7 +317,7 @@ def period_stats(conn: sqlite3.Connection, device_id: str, date_from: str) -> li
 def get_settings(conn: sqlite3.Connection, device_id: str) -> sqlite3.Row | None:
     return conn.execute(
         """
-        SELECT device_id, temp_min, temp_max, humidity_min, humidity_max
+        SELECT device_id, temp_min, temp_max, humidity_min, humidity_max, extra_thresholds
         FROM settings WHERE device_id = ?
         """,
         (device_id,),
@@ -330,6 +331,7 @@ def put_settings(
     temp_max: float,
     humidity_min: float,
     humidity_max: float,
+    extra_thresholds: str | None = None,
 ) -> None:
     conn.execute(
         "INSERT OR IGNORE INTO devices(id, name, created_at) VALUES (?, ?, ?)",
@@ -337,13 +339,14 @@ def put_settings(
     )
     conn.execute(
         """
-        INSERT INTO settings(device_id, temp_min, temp_max, humidity_min, humidity_max)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO settings(device_id, temp_min, temp_max, humidity_min, humidity_max, extra_thresholds)
+        VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(device_id) DO UPDATE SET
             temp_min = excluded.temp_min,
             temp_max = excluded.temp_max,
             humidity_min = excluded.humidity_min,
-            humidity_max = excluded.humidity_max
+            humidity_max = excluded.humidity_max,
+            extra_thresholds = excluded.extra_thresholds
         """,
-        (device_id, temp_min, temp_max, humidity_min, humidity_max),
+        (device_id, temp_min, temp_max, humidity_min, humidity_max, extra_thresholds),
     )

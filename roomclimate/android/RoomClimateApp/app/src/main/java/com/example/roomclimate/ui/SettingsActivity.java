@@ -56,7 +56,8 @@ public class SettingsActivity extends AppCompatActivity {
     private String selectedDevice = "";
     private SettingsResponse displayedSettings;
     private Call<SettingsResponse> settingsRequest;
-    private boolean showingHumidity;
+    private String selectedMetric = AppPrefs.TEMPERATURE;
+    private final java.util.Map<String, double[]> extraLimits = new java.util.LinkedHashMap<>();
     private boolean hasTemperature;
     private boolean hasHumidity;
     private boolean displayedFahrenheit;
@@ -121,8 +122,8 @@ public class SettingsActivity extends AppCompatActivity {
         findViewById(R.id.settingsRoomSelector).setOnClickListener(v -> showRoomPicker(!roomPicker.isShowing()));
         pickerContent.findViewById(R.id.btnSettingsCloseRooms).setOnClickListener(v -> showRoomPicker(false));
         findViewById(R.id.btnSettingsAddRoom).setOnClickListener(v -> openRoomSetup());
-        temperatureTab.setOnClickListener(v -> selectMetric(false));
-        humidityTab.setOnClickListener(v -> selectMetric(true));
+        temperatureTab.setOnClickListener(v -> selectMetric(AppPrefs.TEMPERATURE));
+        humidityTab.setOnClickListener(v -> selectMetric(AppPrefs.HUMIDITY));
         saveThresholds.setOnClickListener(v -> saveThresholds());
         resetThresholds.setOnClickListener(v -> fillRecommendedRange());
         findViewById(R.id.btnSettingsNotifications).setOnClickListener(v -> openNotifications());
@@ -167,8 +168,7 @@ public class SettingsActivity extends AppCompatActivity {
         displayedFahrenheit = fahrenheit;
         ((TextView) findViewById(R.id.btnSettingsUnits)).setText(
                 getString(R.string.settings_temperature_units, Units.symbol(this)));
-        selectMetric(showingHumidity);
-        renderAlerts();
+        loadRooms(-1);
     }
 
     @Override
@@ -199,11 +199,13 @@ public class SettingsActivity extends AppCompatActivity {
             }
             rooms = Registry.list(Registry.array(body, "rooms"));
             JsonObject initialRoom = null;
-            String preferredId = preferredRoom < 0 ? Api.str(selectedRoom, "id") : String.valueOf(preferredRoom);
-            for (JsonObject room : rooms) {
-                if (preferredId.equals(Api.str(room, "id"))) {
-                    initialRoom = room;
-                    break;
+            if (preferredRoom >= 0) {
+                String preferredId = String.valueOf(preferredRoom);
+                for (JsonObject room : rooms) {
+                    if (preferredId.equals(Api.str(room, "id"))) {
+                        initialRoom = room;
+                        break;
+                    }
                 }
             }
             if (initialRoom == null && !rooms.isEmpty()) {
@@ -239,6 +241,9 @@ public class SettingsActivity extends AppCompatActivity {
         selectedRoom = room;
         JsonObject board = room == null ? null : AddSensorActivity.boardOf(room);
         selectedDevice = Api.str(board, "device_id");
+        if (!selectedDevice.isEmpty()) {
+            ServerConfig.save(this, ServerConfig.getBaseUrl(this), selectedDevice);
+        }
         Set<String> metricCodes = boundMetrics.getOrDefault(selectedDevice, Collections.emptySet());
         hasTemperature = metricCodes.contains(AppPrefs.TEMPERATURE);
         hasHumidity = metricCodes.contains(AppPrefs.HUMIDITY);
@@ -246,9 +251,11 @@ public class SettingsActivity extends AppCompatActivity {
 
         findViewById(R.id.settingsRoomSelector).setVisibility(room == null ? View.GONE : View.VISIBLE);
         roomName.setText(Api.str(room, "name"));
-        boolean hasClimate = hasTemperature || hasHumidity;
-        findViewById(R.id.settingsThresholdCard).setVisibility(hasClimate ? View.VISIBLE : View.GONE);
-        findViewById(R.id.settingsEmptyCard).setVisibility(hasClimate ? View.GONE : View.VISIBLE);
+        extraLimits.clear();
+        rebuildMetricTabs();
+        boolean hasMetrics = !metricTabs().isEmpty();
+        findViewById(R.id.settingsThresholdCard).setVisibility(hasMetrics ? View.VISIBLE : View.GONE);
+        findViewById(R.id.settingsEmptyCard).setVisibility(hasMetrics ? View.GONE : View.VISIBLE);
         ((TextView) findViewById(R.id.settingsEmptyTitle)).setText(
                 room == null ? R.string.settings_add_room_first : R.string.settings_connect_sensor);
         ((TextView) findViewById(R.id.btnSettingsAddRoom)).setText(
@@ -258,11 +265,81 @@ public class SettingsActivity extends AppCompatActivity {
         temperature.maximum.setText("");
         humidity.minimum.setText("");
         humidity.maximum.setText("");
-        selectMetric(hasHumidity && (showingHumidity || !hasTemperature));
+        selectMetric(metricTabs().isEmpty() ? AppPrefs.TEMPERATURE : metricTabs().get(0), false);
         renderAlerts();
         setThresholdsEnabled(false);
-        if (hasClimate) {
+        if (!metricTabs().isEmpty()) {
             loadThresholds();
+        }
+    }
+
+    private List<String> metricTabs() {
+        List<String> tabs = new ArrayList<>();
+        Set<String> codes = boundMetrics.getOrDefault(selectedDevice, Collections.emptySet());
+        if (codes.contains(AppPrefs.TEMPERATURE)) {
+            tabs.add(AppPrefs.TEMPERATURE);
+        }
+        if (codes.contains(AppPrefs.HUMIDITY)) {
+            tabs.add(AppPrefs.HUMIDITY);
+        }
+        for (String extra : Metrics.EXTRA) {
+            if (codes.contains(extra)) {
+                tabs.add(extra);
+            }
+        }
+        return tabs;
+    }
+
+    private void rebuildMetricTabs() {
+        LinearLayout tabs = findViewById(R.id.settingsMetricTabs);
+        tabs.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        for (String code : metricTabs()) {
+            TextView tab = new TextView(this);
+            tab.setText(metricTitle(code));
+            tab.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            tab.setTextSize(12);
+            tab.setPadding(Math.round(10 * density), 0, Math.round(10 * density), 0);
+            tab.setOnClickListener(v -> selectMetric(code));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(46 * density));
+            params.setMarginEnd(Math.round(8 * density));
+            tabs.addView(tab, params);
+        }
+    }
+
+    private String metricTitle(String code) {
+        if (AppPrefs.TEMPERATURE.equals(code)) {
+            return getString(R.string.label_temperature);
+        }
+        if (AppPrefs.HUMIDITY.equals(code)) {
+            return getString(R.string.label_humidity);
+        }
+        return Metrics.label(this, code);
+    }
+
+    private String metricUnit(String code) {
+        if (AppPrefs.TEMPERATURE.equals(code)) {
+            return Units.symbol(this);
+        }
+        if (AppPrefs.HUMIDITY.equals(code)) {
+            return "%";
+        }
+        return Metrics.unit(code);
+    }
+
+    private double[] recommended(String code) {
+        switch (code) {
+            case AppPrefs.HUMIDITY:
+                return new double[] {RECOMMENDED_HUMIDITY_MIN, RECOMMENDED_HUMIDITY_MAX};
+            case Metrics.CO2:
+                return new double[] {400, 1000};
+            case Metrics.LIGHT:
+                return new double[] {100, 500};
+            case Metrics.NOISE:
+                return new double[] {30, 55};
+            default:
+                return new double[] {Units.shown(this, RECOMMENDED_TEMP_MIN), Units.shown(this, RECOMMENDED_TEMP_MAX)};
         }
     }
 
@@ -310,30 +387,63 @@ public class SettingsActivity extends AppCompatActivity {
                 .putExtra(NotificationsActivity.EXTRA_DEVICE_ID, selectedDevice));
     }
 
-    private void selectMetric(boolean humiditySelected) {
-        showingHumidity = humiditySelected;
-        temperatureTab.setText(getString(R.string.settings_metric_tab, getString(R.string.label_temperature), Units.symbol(this)));
-        humidityTab.setText(getString(R.string.settings_metric_tab, getString(R.string.label_humidity), "%"));
-        temperatureTab.setVisibility(hasTemperature ? View.VISIBLE : View.GONE);
-        humidityTab.setVisibility(hasHumidity ? View.VISIBLE : View.GONE);
-        temperatureTab.setSelected(!humiditySelected);
-        humidityTab.setSelected(humiditySelected);
-        temperatureTab.setBackgroundResource(humiditySelected ? R.drawable.rc_field : R.drawable.rc_choice_selected);
-        humidityTab.setBackgroundResource(humiditySelected ? R.drawable.rc_choice_selected : R.drawable.rc_field);
-        temperatureTab.setTextColor(ContextCompat.getColor(this, humiditySelected ? R.color.dark_text : R.color.green_primary));
-        humidityTab.setTextColor(ContextCompat.getColor(this, humiditySelected ? R.color.green_primary : R.color.dark_text));
-        temperature.container.setVisibility(humiditySelected ? View.GONE : View.VISIBLE);
-        humidity.container.setVisibility(humiditySelected ? View.VISIBLE : View.GONE);
-        temperature.setUnit(Units.symbol(this));
-        humidity.setUnit("%");
+    private void selectMetric(String code) {
+        selectMetric(code, true);
+    }
+
+    private void selectMetric(String code, boolean store) {
+        if (store) {
+            storeExtraFromFields();
+        }
+        List<String> tabs = metricTabs();
+        if (!tabs.contains(code)) {
+            code = tabs.isEmpty() ? AppPrefs.TEMPERATURE : tabs.get(0);
+        }
+        selectedMetric = code;
+        LinearLayout tabRow = findViewById(R.id.settingsMetricTabs);
+        if (tabRow.getChildCount() == tabs.size()) {
+            for (int i = 0; i < tabRow.getChildCount(); i++) {
+                TextView tab = (TextView) tabRow.getChildAt(i);
+                boolean chosen = tabs.get(i).equals(code);
+                tab.setBackgroundResource(chosen ? R.drawable.rc_choice_selected : R.drawable.rc_field);
+                tab.setTextColor(ContextCompat.getColor(this, chosen ? R.color.green_primary : R.color.dark_text));
+            }
+        }
+        boolean temperatureSelected = AppPrefs.TEMPERATURE.equals(code);
+        temperature.container.setVisibility(temperatureSelected ? View.VISIBLE : View.GONE);
+        humidity.container.setVisibility(temperatureSelected ? View.GONE : View.VISIBLE);
+        if (temperatureSelected) {
+            temperature.setUnit(Units.symbol(this));
+        } else if (AppPrefs.HUMIDITY.equals(code)) {
+            humidity.setUnit("%");
+        } else {
+            double[] pair = extraLimits.containsKey(code) ? extraLimits.get(code) : recommended(code);
+            humidity.setLimits(pair[0], pair[1]);
+            humidity.setUnit(metricUnit(code));
+        }
+        double[] hint = recommended(code);
         recommendation.setText(getString(R.string.settings_recommended_range,
-                formatThreshold(humiditySelected ? RECOMMENDED_HUMIDITY_MIN : Units.shown(this, RECOMMENDED_TEMP_MIN)),
-                formatThreshold(humiditySelected ? RECOMMENDED_HUMIDITY_MAX : Units.shown(this, RECOMMENDED_TEMP_MAX)),
-                humiditySelected ? "%" : Units.symbol(this)));
+                formatThreshold(hint[0]), formatThreshold(hint[1]), metricUnit(code)));
+    }
+
+    private void storeExtraFromFields() {
+        if (AppPrefs.TEMPERATURE.equals(selectedMetric) || AppPrefs.HUMIDITY.equals(selectedMetric)
+                || !Metrics.EXTRA.contains(selectedMetric)) {
+            return;
+        }
+        double[] previous = extraLimits.containsKey(selectedMetric) ? extraLimits.get(selectedMetric) : recommended(selectedMetric);
+        try {
+            extraLimits.put(selectedMetric, new double[] {
+                    readLimit(humidity.minimum, previous[0]),
+                    readLimit(humidity.maximum, previous[1])
+            });
+        } catch (NumberFormatException ignored) {
+            extraLimits.put(selectedMetric, previous);
+        }
     }
 
     private void renderAlerts() {
-        boolean hasClimate = hasTemperature || hasHumidity;
+        boolean hasClimate = !metricTabs().isEmpty();
         thresholdAlerts.setOnCheckedChangeListener(null);
         thresholdAlerts.setEnabled(hasClimate);
         thresholdAlerts.setChecked(hasClimate && UserPrefs.alertsEnabled(this)
@@ -382,13 +492,29 @@ public class SettingsActivity extends AppCompatActivity {
         displayedSettings = settings;
         temperature.setLimits(Units.shown(this, settings.tempMin), Units.shown(this, settings.tempMax));
         humidity.setLimits(settings.humidityMinOrDefault(), settings.humidityMaxOrDefault());
+        extraLimits.clear();
+        Set<String> bound = boundMetrics.getOrDefault(selectedDevice, Collections.emptySet());
+        if (settings.extra != null) {
+            for (java.util.Map.Entry<String, java.util.List<Double>> entry : settings.extra.entrySet()) {
+                java.util.List<Double> pair = entry.getValue();
+                if (pair != null && pair.size() == 2 && bound.contains(entry.getKey())
+                        && Metrics.EXTRA.contains(entry.getKey())) {
+                    extraLimits.put(entry.getKey(), new double[] {pair.get(0), pair.get(1)});
+                }
+            }
+        }
+        selectMetric(selectedMetric, false);
     }
 
     private void fillRecommendedRange() {
-        if (showingHumidity) {
-            humidity.setLimits(RECOMMENDED_HUMIDITY_MIN, RECOMMENDED_HUMIDITY_MAX);
+        double[] pair = recommended(selectedMetric);
+        if (AppPrefs.TEMPERATURE.equals(selectedMetric)) {
+            temperature.setLimits(pair[0], pair[1]);
         } else {
-            temperature.setLimits(Units.shown(this, RECOMMENDED_TEMP_MIN), Units.shown(this, RECOMMENDED_TEMP_MAX));
+            humidity.setLimits(pair[0], pair[1]);
+            if (Metrics.EXTRA.contains(selectedMetric)) {
+                extraLimits.put(selectedMetric, pair);
+            }
         }
     }
 
@@ -401,14 +527,31 @@ public class SettingsActivity extends AppCompatActivity {
         double tempMax;
         double humidityMin;
         double humidityMax;
+        storeExtraFromFields();
         try {
-            tempMin = readTemperature(temperature.minimum, current.tempMin);
-            tempMax = readTemperature(temperature.maximum, current.tempMax);
-            humidityMin = readLimit(humidity.minimum, current.humidityMinOrDefault());
-            humidityMax = readLimit(humidity.maximum, current.humidityMaxOrDefault());
+            if (AppPrefs.TEMPERATURE.equals(selectedMetric)) {
+                tempMin = readTemperature(temperature.minimum, current.tempMin);
+                tempMax = readTemperature(temperature.maximum, current.tempMax);
+            } else {
+                tempMin = current.tempMin;
+                tempMax = current.tempMax;
+            }
+            if (AppPrefs.HUMIDITY.equals(selectedMetric)) {
+                humidityMin = readLimit(humidity.minimum, current.humidityMinOrDefault());
+                humidityMax = readLimit(humidity.maximum, current.humidityMaxOrDefault());
+            } else {
+                humidityMin = current.humidityMinOrDefault();
+                humidityMax = current.humidityMaxOrDefault();
+            }
         } catch (NumberFormatException error) {
             Toast.makeText(this, R.string.settings_bad_numbers, Toast.LENGTH_SHORT).show();
             return;
+        }
+        for (double[] pair : extraLimits.values()) {
+            if (pair[0] >= pair[1]) {
+                Toast.makeText(this, R.string.settings_min_max, Toast.LENGTH_SHORT).show();
+                return;
+            }
         }
         if (tempMin >= tempMax || humidityMin >= humidityMax) {
             Toast.makeText(this, R.string.settings_min_max, Toast.LENGTH_SHORT).show();
@@ -419,8 +562,15 @@ public class SettingsActivity extends AppCompatActivity {
             return;
         }
         setThresholdsEnabled(false);
-        settingsRequest = ApiClient.get(this).putSettings(selectedDevice,
-                new SettingsRequest(tempMin, tempMax, humidityMin, humidityMax));
+        SettingsRequest request = new SettingsRequest(tempMin, tempMax, humidityMin, humidityMax);
+        request.extra = new java.util.LinkedHashMap<>();
+        Set<String> boundNow = boundMetrics.getOrDefault(selectedDevice, Collections.emptySet());
+        for (java.util.Map.Entry<String, double[]> entry : extraLimits.entrySet()) {
+            if (boundNow.contains(entry.getKey())) {
+                request.extra.put(entry.getKey(), java.util.Arrays.asList(entry.getValue()[0], entry.getValue()[1]));
+            }
+        }
+        settingsRequest = ApiClient.get(this).putSettings(selectedDevice, request);
         settingsRequest.enqueue(new Callback<SettingsResponse>() {
             @Override
             public void onResponse(@NonNull Call<SettingsResponse> call,

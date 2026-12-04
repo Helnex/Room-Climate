@@ -8,6 +8,30 @@
       "type": "climate",
       "type_name": "Температура и влажность",
       "default_name": "Климат"
+    },
+    {
+      "serial": "1002-2",
+      "type": "co2",
+      "type_name": "Углекислый газ",
+      "default_name": "CO₂"
+    },
+    {
+      "serial": "1002-3",
+      "type": "light",
+      "type_name": "Освещённость",
+      "default_name": "Свет"
+    },
+    {
+      "serial": "1002-4",
+      "type": "motion",
+      "type_name": "Движение",
+      "default_name": "Движение"
+    },
+    {
+      "serial": "1002-5",
+      "type": "noise",
+      "type_name": "Шум",
+      "default_name": "Шум"
     }
   ]
 }

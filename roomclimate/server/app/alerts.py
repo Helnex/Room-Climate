@@ -26,10 +26,22 @@ ALERT_DELAY_SECONDS = int(os.environ.get("ALERT_DELAY_SECONDS", "60"))
 STALE_AFTER_SECONDS = int(os.environ.get("STALE_AFTER_SECONDS", "180"))
 NTFY_URL = os.environ.get("NTFY_URL", "").rstrip("/")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
-HYSTERESIS = {"temperature": 0.5, "humidity": 2.0}
-LABELS = {"temperature": "Температура", "humidity": "Влажность"}
-UNITS = {"temperature": "°C", "humidity": "%"}
-DEFAULTS = {"temperature": (18.0, 26.0), "humidity": (30.0, 70.0)}
+HYSTERESIS = {"temperature": 0.5, "humidity": 2.0, "co2": 50.0, "light": 20.0, "noise": 3.0}
+LABELS = {
+    "temperature": "Температура",
+    "humidity": "Влажность",
+    "co2": "CO₂",
+    "light": "Освещённость",
+    "noise": "Шум",
+}
+UNITS = {"temperature": "°C", "humidity": "%", "co2": "ppm", "light": "лк", "noise": "дБ"}
+DEFAULTS = {
+    "temperature": (18.0, 26.0),
+    "humidity": (30.0, 70.0),
+    "co2": (400.0, 1000.0),
+    "light": (100.0, 500.0),
+    "noise": (30.0, 55.0),
+}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS alert_state (
@@ -124,6 +136,24 @@ def _resolve(conn, device_id, kind, sensor, at) -> None:
     )
 
 
+def _band(limits, sensor: str) -> tuple[float, float]:
+    if limits is None:
+        return DEFAULTS[sensor]
+    if sensor == "temperature":
+        return limits["temp_min"], limits["temp_max"]
+    if sensor == "humidity":
+        return limits["humidity_min"], limits["humidity_max"]
+    raw = limits["extra_thresholds"] if "extra_thresholds" in limits.keys() else None
+    if raw:
+        try:
+            pair = json.loads(raw).get(sensor)
+        except (TypeError, ValueError):
+            pair = None
+        if isinstance(pair, list) and len(pair) == 2:
+            return float(pair[0]), float(pair[1])
+    return DEFAULTS[sensor]
+
+
 def _fmt(value: float) -> str:
     return f"{value:.1f}".replace(".", ",")
 
@@ -134,15 +164,11 @@ def evaluate(conn: sqlite3.Connection, device_id: str, sensor: str, value: float
     if sensor not in DEFAULTS:
         return
     limits = conn.execute(
-        "SELECT temp_min, temp_max, humidity_min, humidity_max FROM settings WHERE device_id = ?",
+        "SELECT temp_min, temp_max, humidity_min, humidity_max, extra_thresholds"
+        " FROM settings WHERE device_id = ?",
         (device_id,),
     ).fetchone()
-    if limits is None:
-        low, high = DEFAULTS[sensor]
-    elif sensor == "temperature":
-        low, high = limits["temp_min"], limits["temp_max"]
-    else:
-        low, high = limits["humidity_min"], limits["humidity_max"]
+    low, high = _band(limits, sensor)
 
     row = conn.execute(
         "SELECT status, candidate, candidate_since FROM alert_state WHERE device_id = ? AND sensor = ?",

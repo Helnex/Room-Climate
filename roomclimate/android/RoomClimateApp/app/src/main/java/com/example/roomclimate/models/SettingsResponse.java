@@ -13,6 +13,7 @@ public class SettingsResponse {
     public Double humidityMin;
     @SerializedName("humidity_max")
     public Double humidityMax;
+    public java.util.Map<String, java.util.List<Double>> extra;
     public boolean saved;
 
     public double humidityMinOrDefault() {
