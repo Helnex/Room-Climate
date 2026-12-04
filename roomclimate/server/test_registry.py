@@ -125,9 +125,9 @@ def main():
         tmp = Path(tempfile.mkdtemp())
         for f in migrate.MIGRATIONS_DIR.glob("*.sql"):
             shutil.copy(f, tmp / f.name)
-        (tmp / "004_new_sensor.sql").write_text(
+        (tmp / "005_new_sensor.sql").write_text(
             "INSERT INTO sensor_registry(serial, sensor_type) VALUES ('0199', 'light');\n", encoding="utf-8")
-        (tmp / "005_broken.sql").write_text(
+        (tmp / "006_broken.sql").write_text(
             "INSERT INTO sensor_registry(serial, sensor_type) VALUES ('0200', 'light');\nSELECT * FROM nope;\n",
             encoding="utf-8")
         migrate.MIGRATIONS_DIR = tmp
@@ -137,16 +137,16 @@ def main():
                 migrate.apply(conn)
                 raise AssertionError("сломанная миграция должна упасть")
             except RuntimeError as exc:
-                assert "005_broken" in str(exc), exc
-            (tmp / "005_broken.sql").unlink()
+                assert "006_broken" in str(exc), exc
+            (tmp / "006_broken.sql").unlink()
             assert migrate.apply(conn) == [], "повторно ничего не применяется"
             versions = [r[0] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
         finally:
             conn.close()
-        assert versions == [1, 2, 3, 4], versions
+        assert versions == [1, 2, 3, 4, 5], versions
         serials = [s["serial"] for s in c.get("/registry/sensors", headers=a).json()["sensors"]]
         assert "0199" in serials and "0200" not in serials, serials
-        print("OK  новый датчик из миграции 003 виден в списке; сломанная миграция откатилась целиком")
+        print("OK  новый датчик из миграции 005 виден в списке; сломанная миграция откатилась целиком")
 
         # Отвязать датчик, удалить помещение — плата снова доступна для нового помещения
         assert c.delete("/registry/sensors/1001-1/bind", headers=b).status_code in (403, 404)
