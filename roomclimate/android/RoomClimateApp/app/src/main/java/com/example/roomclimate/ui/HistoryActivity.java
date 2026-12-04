@@ -36,6 +36,7 @@ import com.google.gson.JsonObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
@@ -1128,11 +1129,7 @@ public class HistoryActivity extends AppCompatActivity {
         status.setText("Загружаем историю…");
 
         final String type = selectedMetric;
-        final boolean selectedHumidity = "humidity".equals(type);
-
-        final String unit = selectedHumidity
-                ? "%"
-                : Units.symbol(this);
+        final String unit = unitOf(type);
 
         long now = System.currentTimeMillis() / 1000L * 1000L;
 
@@ -1201,22 +1198,29 @@ public class HistoryActivity extends AppCompatActivity {
                         && response.body() != null) {
                     SettingsResponse settings = response.body();
 
-                    if (selectedHumidity) {
-                        lower = settings.humidityMinOrDefault();
-                        upper = settings.humidityMaxOrDefault();
-                    } else {
+                    if ("temperature".equals(type)) {
                         lower = Units.shown(
                                 HistoryActivity.this,
                                 settings.tempMin
                         );
-
                         upper = Units.shown(
                                 HistoryActivity.this,
                                 settings.tempMax
                         );
+                    } else if ("humidity".equals(type)) {
+                        lower = settings.humidityMinOrDefault();
+                        upper = settings.humidityMaxOrDefault();
+                    } else if (!Metrics.MOTION.equals(type)) {
+                        double[] band = extraBand(settings, type);
+                        if (band != null) {
+                            lower = band[0];
+                            upper = band[1];
+                        }
                     }
 
-                    if (!Double.isFinite(lower)
+                    if (lower == null
+                            || upper == null
+                            || !Double.isFinite(lower)
                             || !Double.isFinite(upper)
                             || lower > upper) {
                         lower = null;
@@ -1228,7 +1232,6 @@ public class HistoryActivity extends AppCompatActivity {
                         requestGeneration,
                         type,
                         unit,
-                        selectedHumidity,
                         start,
                         end
                 );
@@ -1245,7 +1248,6 @@ public class HistoryActivity extends AppCompatActivity {
                             requestGeneration,
                             type,
                             unit,
-                            selectedHumidity,
                             start,
                             end
                     );
@@ -1258,7 +1260,6 @@ public class HistoryActivity extends AppCompatActivity {
             int requestGeneration,
             String type,
             String unit,
-            boolean selectedHumidity,
             long start,
             long end
     ) {
@@ -1273,7 +1274,7 @@ public class HistoryActivity extends AppCompatActivity {
         calls.add(call);
 
         final boolean fahrenheit =
-                !selectedHumidity && "°F".equals(unit);
+                "temperature".equals(type) && "°F".equals(unit);
 
         call.enqueue(new Callback<HistoryResponse>() {
             @Override
@@ -1400,10 +1401,12 @@ public class HistoryActivity extends AppCompatActivity {
             String unit
     ) {
         chartsBox.removeAllViews();
+        points = smoothSeries(points);
 
         if (points.isEmpty()) {
             ClimateChartView emptyChart = new ClimateChartView(this);
             emptyChart.setComfort(lower, upper);
+            pinChartAxis(emptyChart, points);
             emptyChart.setSeries(points, start, end, unit);
             chartsBox.addView(
                     emptyChart,
@@ -1441,6 +1444,7 @@ public class HistoryActivity extends AppCompatActivity {
 
             ClimateChartView view = new ClimateChartView(this);
             view.setComfort(lower, upper);
+            pinChartAxis(view, points);
             view.setSeries(seg, first, last, unit);
 
             LinearLayout.LayoutParams lp =
@@ -1448,6 +1452,103 @@ public class HistoryActivity extends AppCompatActivity {
             lp.topMargin = dp(6);
             chartsBox.addView(view, lp);
         }
+    }
+
+    /** Ось метрики: движение всегда 0…1, у остальных — данные без выбросов и без невозможных значений. */
+    private void pinChartAxis(ClimateChartView view, List<ClimateChartView.Point> points) {
+        if (Metrics.MOTION.equals(selectedMetric)) {
+            view.setAxis(0.0, 1.0);
+            return;
+        }
+        double[] hard = hardLimits(selectedMetric);
+        double[] values = new double[points.size()];
+        int count = 0;
+        for (ClimateChartView.Point point : points) {
+            if (!Double.isFinite(point.value)) {
+                continue;
+            }
+            if (hard != null && (point.value < hard[0] || point.value > hard[1])) {
+                continue;
+            }
+            values[count++] = point.value;
+        }
+        if (count == 0) {
+            return;
+        }
+        Arrays.sort(values, 0, count);
+        double q1 = values[(count - 1) / 4];
+        double q3 = values[(count - 1) * 3 / 4];
+        double iqr = Math.max(0, q3 - q1);
+        double fence = Math.max(iqr * 1.5, minSpan(selectedMetric) * 0.5);
+        double lo = Double.POSITIVE_INFINITY;
+        double hi = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < count; i++) {
+            if (values[i] < q1 - fence || values[i] > q3 + fence) {
+                continue;
+            }
+            lo = Math.min(lo, values[i]);
+            hi = Math.max(hi, values[i]);
+        }
+        if (lo > hi) {
+            lo = values[0];
+            hi = values[count - 1];
+        }
+        double span = Math.max(hi - lo, minSpan(selectedMetric));
+        double mid = (lo + hi) / 2.0;
+        lo = mid - span / 2.0;
+        hi = mid + span / 2.0;
+        if (lower != null && upper != null && upper > lower && (upper - lower) <= span * 1.5) {
+            lo = Math.min(lo, lower);
+            hi = Math.max(hi, upper);
+        }
+        double pad = Math.max((hi - lo) * 0.08, minSpan(selectedMetric) * 0.1);
+        lo -= pad;
+        hi += pad;
+        if (hard != null) {
+            lo = Math.max(hard[0], lo);
+            hi = Math.min(hard[1], hi);
+        }
+        if (hi > lo) {
+            view.setAxis(lo, hi);
+        }
+    }
+
+    private double[] hardLimits(String type) {
+        if ("humidity".equals(type)) {
+            return new double[] {0, 100};
+        }
+        if ("temperature".equals(type)) {
+            return AppPrefs.fahrenheit(this) ? new double[] {-40, 140} : new double[] {-40, 60};
+        }
+        if (Metrics.CO2.equals(type)) {
+            return new double[] {0, 5000};
+        }
+        if (Metrics.LIGHT.equals(type)) {
+            return new double[] {0, 65535};
+        }
+        if (Metrics.NOISE.equals(type)) {
+            return new double[] {0, 130};
+        }
+        return null;
+    }
+
+    private double minSpan(String type) {
+        if ("temperature".equals(type)) {
+            return AppPrefs.fahrenheit(this) ? 2 : 1;
+        }
+        if ("humidity".equals(type)) {
+            return 4;
+        }
+        if (Metrics.CO2.equals(type)) {
+            return 40;
+        }
+        if (Metrics.LIGHT.equals(type)) {
+            return 30;
+        }
+        if (Metrics.NOISE.equals(type)) {
+            return 4;
+        }
+        return 1;
     }
 
     private String segmentCaption(long firstTime, long lastTime) {
@@ -1569,7 +1670,9 @@ public class HistoryActivity extends AppCompatActivity {
         summaryTitle.setTypeface(null, Typeface.BOLD);
         add(summary, summaryTitle, 0);
 
-        String summaryDescription = known
+        String summaryDescription = Metrics.MOTION.equals(selectedMetric)
+                ? "0 — никого рядом, 1 — кто-то проходит. Линия сглажена."
+                : known
                 ? String.format(
                 RU,
                 "%.0f%% полученных измерений — "
@@ -1596,7 +1699,86 @@ public class HistoryActivity extends AppCompatActivity {
         );
     }
 
+    private String unitOf(String type) {
+        if ("temperature".equals(type)) {
+            return Units.symbol(this);
+        }
+        if ("humidity".equals(type)) {
+            return "%";
+        }
+        return Metrics.unit(type);
+    }
+
+    private double[] extraBand(SettingsResponse settings, String type) {
+        if (settings.extra != null) {
+            java.util.List<Double> pair = settings.extra.get(type);
+            if (pair != null && pair.size() == 2 && pair.get(0) < pair.get(1)) {
+                return new double[] {pair.get(0), pair.get(1)};
+            }
+        }
+        if (Metrics.CO2.equals(type)) {
+            return new double[] {400, 1000};
+        }
+        if (Metrics.LIGHT.equals(type)) {
+            return new double[] {100, 500};
+        }
+        if (Metrics.NOISE.equals(type)) {
+            return new double[] {30, 55};
+        }
+        return null;
+    }
+
+    /**
+     * Двустороннее сглаживание по времени. Температура и остальные показатели
+     * меняются медленно, шум опроса раз в 10 секунд убирается.
+     * Движение из 0 и 1 становится плавной волной.
+     */
+    private List<ClimateChartView.Point> smoothSeries(List<ClimateChartView.Point> points) {
+        int count = points.size();
+        if (count < 3) {
+            return points;
+        }
+        long tau = Metrics.MOTION.equals(selectedMetric) ? 6 * 60_000L : 20 * 60_000L;
+        double[] raw = new double[count];
+        double[] smooth = new double[count];
+        for (int i = 0; i < count; i++) {
+            raw[i] = points.get(i).value;
+        }
+        smooth[0] = raw[0];
+        for (int i = 1; i < count; i++) {
+            smooth[i] = blend(smooth[i - 1], raw[i], points.get(i).time - points.get(i - 1).time, tau);
+        }
+        for (int i = count - 2; i >= 0; i--) {
+            long dt = points.get(i + 1).time - points.get(i).time;
+            if (dt <= 0 || dt > tau * 8) {
+                continue;
+            }
+            smooth[i] = blend(smooth[i + 1], smooth[i], dt, tau);
+        }
+        if (Metrics.MOTION.equals(selectedMetric)) {
+            for (int i = 0; i < count; i++) {
+                smooth[i] = Math.max(0, Math.min(1, smooth[i]));
+            }
+        }
+        List<ClimateChartView.Point> out = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            out.add(new ClimateChartView.Point(points.get(i).time, smooth[i]));
+        }
+        return out;
+    }
+
+    private static double blend(double previous, double sample, long dt, long tau) {
+        if (dt <= 0 || dt > tau * 8) {
+            return sample;
+        }
+        double alpha = 1.0 - Math.exp(-dt / (double) tau);
+        return previous + alpha * (sample - previous);
+    }
+
     private String number(double value, String unit) {
+        if (unit == null || unit.isEmpty()) {
+            return String.format(RU, "%.1f", value);
+        }
         return String.format(RU, "%.1f %s", value, unit);
     }
 

@@ -312,18 +312,26 @@ public class ClimateChartView extends View {
             Path line = new Path();
             line.moveTo(firstX, firstY);
 
+            float previousX = firstX;
+            float previousY = firstY;
             for (int j = segmentStart + 1; j < i; j++) {
                 Point point = points.get(j);
-
-                lastX = pointX(
-                        point.time, first, last, left, right
-                );
-
-                lastY = pointY(
-                        point.value, min, max, top, bottom
-                );
-
-                line.lineTo(lastX, lastY);
+                float x = pointX(point.time, first, last, left, right);
+                float y = pointY(point.value, min, max, top, bottom);
+                float midX = (previousX + x) / 2f;
+                float midY = (previousY + y) / 2f;
+                if (j == segmentStart + 1) {
+                    line.lineTo(midX, midY);
+                } else {
+                    line.quadTo(previousX, previousY, midX, midY);
+                }
+                previousX = x;
+                previousY = y;
+                lastX = x;
+                lastY = y;
+            }
+            if (i - segmentStart > 1) {
+                line.quadTo(previousX, previousY, lastX, lastY);
             }
 
             if (i - segmentStart > 1) {
@@ -341,6 +349,7 @@ public class ClimateChartView extends View {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(2.2f));
                 paint.setStrokeJoin(Paint.Join.ROUND);
+                paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setColor(GREEN);
 
                 canvas.drawPath(line, paint);
