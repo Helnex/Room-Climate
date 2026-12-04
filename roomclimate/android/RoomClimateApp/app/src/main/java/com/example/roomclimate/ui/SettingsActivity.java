@@ -168,8 +168,7 @@ public class SettingsActivity extends AppCompatActivity {
         displayedFahrenheit = fahrenheit;
         ((TextView) findViewById(R.id.btnSettingsUnits)).setText(
                 getString(R.string.settings_temperature_units, Units.symbol(this)));
-        selectMetric(selectedMetric);
-        renderAlerts();
+        loadRooms(-1);
     }
 
     @Override
@@ -200,11 +199,13 @@ public class SettingsActivity extends AppCompatActivity {
             }
             rooms = Registry.list(Registry.array(body, "rooms"));
             JsonObject initialRoom = null;
-            String preferredId = preferredRoom < 0 ? Api.str(selectedRoom, "id") : String.valueOf(preferredRoom);
-            for (JsonObject room : rooms) {
-                if (preferredId.equals(Api.str(room, "id"))) {
-                    initialRoom = room;
-                    break;
+            if (preferredRoom >= 0) {
+                String preferredId = String.valueOf(preferredRoom);
+                for (JsonObject room : rooms) {
+                    if (preferredId.equals(Api.str(room, "id"))) {
+                        initialRoom = room;
+                        break;
+                    }
                 }
             }
             if (initialRoom == null && !rooms.isEmpty()) {
@@ -240,6 +241,9 @@ public class SettingsActivity extends AppCompatActivity {
         selectedRoom = room;
         JsonObject board = room == null ? null : AddSensorActivity.boardOf(room);
         selectedDevice = Api.str(board, "device_id");
+        if (!selectedDevice.isEmpty()) {
+            ServerConfig.save(this, ServerConfig.getBaseUrl(this), selectedDevice);
+        }
         Set<String> metricCodes = boundMetrics.getOrDefault(selectedDevice, Collections.emptySet());
         hasTemperature = metricCodes.contains(AppPrefs.TEMPERATURE);
         hasHumidity = metricCodes.contains(AppPrefs.HUMIDITY);
@@ -489,10 +493,11 @@ public class SettingsActivity extends AppCompatActivity {
         temperature.setLimits(Units.shown(this, settings.tempMin), Units.shown(this, settings.tempMax));
         humidity.setLimits(settings.humidityMinOrDefault(), settings.humidityMaxOrDefault());
         extraLimits.clear();
+        Set<String> bound = boundMetrics.getOrDefault(selectedDevice, Collections.emptySet());
         if (settings.extra != null) {
             for (java.util.Map.Entry<String, java.util.List<Double>> entry : settings.extra.entrySet()) {
                 java.util.List<Double> pair = entry.getValue();
-                if (pair != null && pair.size() == 2) {
+                if (pair != null && pair.size() == 2 && bound.contains(entry.getKey())) {
                     extraLimits.put(entry.getKey(), new double[] {pair.get(0), pair.get(1)});
                 }
             }
@@ -558,8 +563,11 @@ public class SettingsActivity extends AppCompatActivity {
         setThresholdsEnabled(false);
         SettingsRequest request = new SettingsRequest(tempMin, tempMax, humidityMin, humidityMax);
         request.extra = new java.util.LinkedHashMap<>();
+        Set<String> boundNow = boundMetrics.getOrDefault(selectedDevice, Collections.emptySet());
         for (java.util.Map.Entry<String, double[]> entry : extraLimits.entrySet()) {
-            request.extra.put(entry.getKey(), java.util.Arrays.asList(entry.getValue()[0], entry.getValue()[1]));
+            if (boundNow.contains(entry.getKey())) {
+                request.extra.put(entry.getKey(), java.util.Arrays.asList(entry.getValue()[0], entry.getValue()[1]));
+            }
         }
         settingsRequest = ApiClient.get(this).putSettings(selectedDevice, request);
         settingsRequest.enqueue(new Callback<SettingsResponse>() {

@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 
@@ -209,6 +210,36 @@ def sensor_item(conn: sqlite3.Connection, row, kinds: dict[str, dict]) -> dict:
     return item
 
 
+def _drop_thresholds(conn: sqlite3.Connection, device_id: str, sensor_type: str) -> None:
+    """Пороги показателя живут, только пока датчик привязан к этой плате."""
+    kind = _types(conn)["kinds"].get(sensor_type)
+    if not kind:
+        return
+    row = db.get_settings(conn, device_id)
+    if row is None or not row["extra_thresholds"]:
+        return
+    try:
+        extra = json.loads(row["extra_thresholds"])
+    except (TypeError, ValueError):
+        return
+    if not isinstance(extra, dict):
+        return
+    codes = {m["code"] for m in kind["metrics"]}
+    if not any(code in extra for code in codes):
+        return
+    for code in codes:
+        extra.pop(code, None)
+    db.put_settings(
+        conn,
+        device_id,
+        row["temp_min"],
+        row["temp_max"],
+        row["humidity_min"] if row["humidity_min"] is not None else 30.0,
+        row["humidity_max"] if row["humidity_max"] is not None else 70.0,
+        json.dumps(extra, ensure_ascii=False),
+    )
+
+
 def build_router(current_user) -> APIRouter:
     router = APIRouter()
 
@@ -301,13 +332,16 @@ def build_router(current_user) -> APIRouter:
     def unbind_sensor(serial: str = Path(pattern=SERIAL), user=Depends(current_user)):
         conn = db.connect()
         try:
-            sensor = conn.execute("SELECT device_id FROM sensor_registry WHERE serial = ?", (serial,)).fetchone()
+            sensor = conn.execute(
+                "SELECT device_id, sensor_type FROM sensor_registry WHERE serial = ?", (serial,)
+            ).fetchone()
             if sensor is None:
                 raise HTTPException(status_code=404, detail="Датчик не найден в базе сервера")
             if sensor["device_id"] is not None:
                 access.require_owner(conn, sensor["device_id"], user)
                 conn.execute("UPDATE sensor_registry SET device_id = NULL, name = NULL, bound_at = NULL"
                              " WHERE serial = ?", (serial,))
+                _drop_thresholds(conn, sensor["device_id"], sensor["sensor_type"])
                 conn.commit()
         finally:
             conn.close()
