@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">RoomControl</string>
+    <string name="app_name">RoomClimate</string>
 
     <!-- Экран Вход -->
     <string name="login_title">Вход в аккаунт</string>
@@ -130,7 +130,7 @@
     <string name="monitor_title">Следим за климатом</string>
     <string name="monitor_text">Уведомим, если температура или влажность выйдут за порог</string>
 
-    <!-- Экран «Устройства», аналитика, экспорт, подключение по QR (Крючков К.) -->
+    <!-- Экран «Устройства», аналитика, экспорт, подключение по QR -->
     <string name="devices_title">Устройства</string>
     <string name="devices_count">Плат: %1$d. Нажмите на плату, чтобы сделать её основной</string>
     <string name="devices_empty">Плата ещё не присылала показания</string>
