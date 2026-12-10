@@ -18,6 +18,16 @@
 участников → сведения о проекте и ссылка на репозиторий → цель → материалы работы (полный
 текст соответствующего документа из `Docs/`) → ответы на все контрольные вопросы → вывод.
 
+## Отчёты по стенду RoomClimate
+
+| Отчёт | Word | Исходник |
+|---|---|---|
+| Комплексная проверка стенда | [Открыть](stand-test.docx) | [Текст](stand-test.md) |
+| Анастасия Хабарова — подготовка Raspberry Pi и разработка сборщика DHT22 | [Открыть](stand-collector-khabarova.docx) | [Текст](src/stand-collector-khabarova.md) |
+| Кирилл Крючков — подключение Raspberry Pi к серверу RoomClimate | [Открыть](stand-server-kryuchkov.docx) | [Текст](src/stand-server-kryuchkov.md) |
+
+В отчёты включены результаты проверки сервера с симулятором 3 декабря 2026 г. Для аппаратного прогона оставлены место под фото платы и таблицы для фиксации результатов.
+
 ## Как пересобрать
 
 Отчёты собираются из исходников [`src/`](src) и актуальных документов репозитория, поэтому
@@ -26,6 +36,7 @@
 ```powershell
 pip install python-docx pillow
 python Docs/Reports/build_reports.py        # все отчёты; или: ... build_reports.py 3 5
+python Docs/Reports/build_reports.py stand-test stand-collector-khabarova stand-server-kryuchkov
 ```
 
 PDF — через Microsoft Word: содержимое [`export_pdf.ps1`](export_pdf.ps1) (или «Файл →

@@ -20,7 +20,7 @@ import sys
 
 from docx import Document
 from docx.enum.section import WD_SECTION
-from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.table import WD_ROW_HEIGHT_RULE, WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -33,6 +33,11 @@ SRC = os.path.join(HERE, "src")
 
 DISCIPLINE = "Дисциплина: «Технология командной разработки программ»"
 STUDENTS = ["Вековшинин И.Н.", "Кобзев С.И.", "Камалетдинов М.В.", "Хабарова А.А.", "Крючков К.П."]
+STAND_REPORTS = {
+    "stand-test": ("stand-test.md", STUDENTS),
+    "stand-collector-khabarova": ("src/stand-collector-khabarova.md", ["Хабарова А.А."]),
+    "stand-server-kryuchkov": ("src/stand-server-kryuchkov.md", ["Крючков К.П."]),
+}
 FONT = "Times New Roman"
 MONO = "Consolas"
 TEXT_WIDTH_CM = 16.5
@@ -50,7 +55,8 @@ def set_par_text(par, text: str) -> None:
         r.text = ""
 
 
-def fill_title(doc, number: int, topic: str) -> None:
+def fill_title(doc, number: int | None, topic: str, students: list[str] | None = None) -> None:
+    students = STUDENTS if students is None else students
     pars = doc.paragraphs
     student_i = 0
     for p in pars:
@@ -58,12 +64,17 @@ def fill_title(doc, number: int, topic: str) -> None:
         if t.startswith("Дисциплина:"):
             set_par_text(p, DISCIPLINE)
         elif t.startswith("по лабораторной работе"):
-            set_par_text(p, f"по лабораторной работе № {number}")
+            set_par_text(p, f"по лабораторной работе № {number}" if number is not None
+                         else "о работе над проектом RoomClimate")
         elif t.startswith("Тема:"):
             set_par_text(p, f"Тема: «{topic}»")
+        elif t.startswith("Выполнили:") and len(students) == 1:
+            set_par_text(p, "Группа РИС-23-2б")
         elif "___" in t and not t.startswith(("Дата", "Сарманаев")) and student_i < len(STUDENTS):
-            # Строка студента: «Фамилия И.О. ___________»
-            set_par_text(p, f"{STUDENTS[student_i]}    ___________")
+            if student_i < len(students):
+                set_par_text(p, f"{students[student_i]}    ___________")
+            else:
+                p._p.getparent().remove(p._p)
             student_i += 1
 
 
@@ -204,16 +215,19 @@ def table(doc, rows: list[list[str]]) -> None:
         tr_pr.append(el)
     # Границы, если в шаблоне нет стиля Table Grid
     if t.style is None or t.style.name != "Table Grid":
-        tbl_pr = t._tbl.tblPr
-        borders = OxmlElement("w:tblBorders")
-        for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
-            el = OxmlElement(f"w:{edge}")
-            el.set(qn("w:val"), "single")
-            el.set(qn("w:sz"), "4")
-            el.set(qn("w:color"), "808080")
-            borders.append(el)
-        tbl_pr.append(borders)
+        add_table_borders(t)
     doc.add_paragraph().paragraph_format.space_after = Pt(0)
+
+
+def add_table_borders(table) -> None:
+    borders = OxmlElement("w:tblBorders")
+    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        el = OxmlElement(f"w:{edge}")
+        el.set(qn("w:val"), "single")
+        el.set(qn("w:sz"), "4")
+        el.set(qn("w:color"), "808080")
+        borders.append(el)
+    table._tbl.tblPr.append(borders)
 
 
 def image(doc, path: str, caption: str | None, state: dict) -> None:
@@ -313,6 +327,9 @@ def render(doc, lines: list[str], base_dir: str, state: dict, shift: int = 0) ->
             path = os.path.normpath(os.path.join(REPO, s[len("@file "):].strip()))
             with open(path, encoding="utf-8") as f:
                 code_block(doc, f.read().rstrip("\n").splitlines())
+        elif s.startswith("@photo "):
+            flush()
+            photo_placeholder(doc, s.removeprefix("@photo "), state)
         elif s.startswith("@pagebreak"):
             flush()
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
@@ -409,24 +426,50 @@ def add_page_numbers(doc) -> None:
     run.font.size = Pt(12)
 
 
-def build(number: int) -> str:
-    src_path = os.path.join(SRC, f"lab{number}.md")
+def photo_placeholder(doc, caption: str, state: dict) -> None:
+    frame = doc.add_table(rows=1, cols=1)
+    add_table_borders(frame)
+    frame.alignment = WD_TABLE_ALIGNMENT.CENTER
+    row = frame.rows[0]
+    row.height = Cm(7)
+    row.height_rule = WD_ROW_HEIGHT_RULE.AT_LEAST
+    cell = row.cells[0]
+    cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+    p = cell.paragraphs[0]
+    fmt_par(p, align=WD_ALIGN_PARAGRAPH.CENTER, indent=False, spacing=1, keep=True)
+    add_runs(p, "Место для фотографии платы", size=12)
+    state["fig"] += 1
+    p = doc.add_paragraph()
+    fmt_par(p, align=WD_ALIGN_PARAGRAPH.CENTER, indent=False, spacing=1, after=8)
+    add_runs(p, f"Рисунок {state['fig']} — {caption}", size=12)
+
+
+def build(number: int | str) -> str:
+    if isinstance(number, int):
+        basename = f"lab{number}"
+        src_path = os.path.join(SRC, f"{basename}.md")
+        lab_number, students = number, STUDENTS
+    else:
+        basename = number
+        source, students = STAND_REPORTS[basename]
+        src_path = os.path.join(HERE, source)
+        lab_number = None
     with open(src_path, encoding="utf-8") as f:
         lines = f.read().splitlines()
     topic = lines[0].lstrip("# ").strip()
     doc = Document(TEMPLATE)
     style_base(doc)
-    fill_title(doc, number, topic)
+    fill_title(doc, lab_number, topic, students)
     doc.paragraphs[-1].add_run().add_break(WD_BREAK.PAGE)
     add_page_numbers(doc)
     state = {"fig": 0}
-    render(doc, lines[1:], SRC, state)
-    out = os.path.join(HERE, f"lab{number}.docx")
+    render(doc, lines[1:], os.path.dirname(src_path), state)
+    out = os.path.join(HERE, f"{basename}.docx")
     doc.save(out)
     return out
 
 
 if __name__ == "__main__":
-    numbers = [int(a) for a in sys.argv[1:]] or [n for n in range(1, 8) if os.path.exists(os.path.join(SRC, f"lab{n}.md"))]
+    numbers = [int(a) if a.isdecimal() else a for a in sys.argv[1:]] or list(range(1, 8))
     for n in numbers:
         print("готово:", os.path.relpath(build(n), REPO))
