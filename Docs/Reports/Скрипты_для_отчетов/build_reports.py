@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """Сборка отчётов по лабораторным работам в .docx.
 
-Титульный лист берётся из «Титульник.docx» (образец ПНИПУ), текст — из исходников
-src/labN.md. Строка «@include путь» вставляет Markdown-документ из репозитория (README,
-Docs/*.md), «@file путь» — содержимое файла как код. Так отчёт всегда совпадает с актуальными
+Титульный лист берётся из «Титульник.docx» (образец ПНИПУ), текст — из
+Docs/Reports/labN/labN.md. Строка «@include путь» вставляет Markdown-документ из корня
+репозитория, «@file путь» — содержимое файла как код. Так отчёт всегда совпадает с актуальными
 материалами репозитория.
 
 Запуск (нужен python-docx):
     pip install python-docx
-    python Docs/Reports/build_reports.py          # все отчёты
-    python Docs/Reports/build_reports.py 3 5      # только № 3 и № 5
+    python Docs/Reports/Скрипты_для_отчетов/build_reports.py          # все отчёты
+    python Docs/Reports/Скрипты_для_отчетов/build_reports.py 3 5      # только № 3 и № 5
 """
 from __future__ import annotations
 
@@ -27,9 +27,9 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
-TEMPLATE = os.path.join(HERE, "Титульник.docx")
-SRC = os.path.join(HERE, "src")
+REPORTS = os.path.normpath(os.path.join(HERE, ".."))
+REPO = os.path.normpath(os.path.join(REPORTS, "..", ".."))
+TEMPLATE = os.path.join(REPORTS, "Титульник.docx")
 
 DISCIPLINE = "Дисциплина: «Технология командной разработки программ»"
 STUDENTS = ["Вековшинин И.Н.", "Кобзев С.И.", "Камалетдинов М.В.", "Хабарова А.А.", "Крючков К.П."]
@@ -409,8 +409,12 @@ def add_page_numbers(doc) -> None:
     run.font.size = Pt(12)
 
 
+def lab_dir(number: int) -> str:
+    return os.path.join(REPORTS, f"lab{number}")
+
+
 def build(number: int) -> str:
-    src_path = os.path.join(SRC, f"lab{number}.md")
+    src_path = os.path.join(lab_dir(number), f"lab{number}.md")
     with open(src_path, encoding="utf-8") as f:
         lines = f.read().splitlines()
     topic = lines[0].lstrip("# ").strip()
@@ -420,13 +424,15 @@ def build(number: int) -> str:
     doc.paragraphs[-1].add_run().add_break(WD_BREAK.PAGE)
     add_page_numbers(doc)
     state = {"fig": 0}
-    render(doc, lines[1:], SRC, state)
-    out = os.path.join(HERE, f"lab{number}.docx")
+    render(doc, lines[1:], os.path.dirname(src_path), state)
+    out = os.path.join(lab_dir(number), f"lab{number}.docx")
     doc.save(out)
     return out
 
 
 if __name__ == "__main__":
-    numbers = [int(a) for a in sys.argv[1:]] or [n for n in range(1, 8) if os.path.exists(os.path.join(SRC, f"lab{n}.md"))]
+    numbers = [int(a) for a in sys.argv[1:]] or [
+        n for n in range(1, 8) if os.path.exists(os.path.join(lab_dir(n), f"lab{n}.md"))
+    ]
     for n in numbers:
         print("готово:", os.path.relpath(build(n), REPO))

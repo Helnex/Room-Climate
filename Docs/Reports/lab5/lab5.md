@@ -8,7 +8,7 @@
 DevOps-инженер, Product Owner; Хабарова А.А. — разработчик, аналитик; Вековшинин И.Н. —
 разработчик, Scrum Master; Камалетдинов М.В. — разработчик, тестировщик.
 
-**Репозиторий:** https://github.com/Helnex/Room-Climate. Материалы — `Docs/testing.md`.
+**Репозиторий:** https://github.com/Helnex/Room-Climate. Материалы — `Docs/Documentation/testing.md`.
 
 # Цель работы
 
@@ -17,7 +17,7 @@ DevOps-инженер, Product Owner; Хабарова А.А. — разрабо
 
 # Материалы работы
 
-@include Docs/testing.md
+@include Docs/Documentation/testing.md
 
 @pagebreak
 

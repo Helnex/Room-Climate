@@ -9,7 +9,7 @@ DevOps-инженер, Product Owner; Хабарова А.А. — разрабо
 разработчик, Scrum Master; Камалетдинов М.В. — разработчик, тестировщик.
 
 **Репозиторий:** https://github.com/Helnex/Room-Climate. Контракт — `Docs/api/openapi.yaml`,
-описание — `Docs/api.md` (ссылки из `README.md`).
+описание — `Docs/Documentation/api.md` (ссылки из `README.md`).
 
 # Цель работы
 
@@ -18,7 +18,7 @@ DevOps-инженер, Product Owner; Хабарова А.А. — разрабо
 
 # Материалы работы
 
-@include Docs/api.md
+@include Docs/Documentation/api.md
 
 # Отображение спецификации в Swagger
 
