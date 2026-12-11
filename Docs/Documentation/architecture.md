@@ -66,7 +66,7 @@ Let's Encrypt, Cloudflare DNS, приложение ntfy на телефоне.
 
 ## 2. Схема архитектуры
 
-![UML-диаграмма компонентов RoomClimate](architecture/roomclimate-components.drawio.png)
+![UML-диаграмма компонентов RoomClimate](../architecture/roomclimate-components.drawio.png)
 
 *Рисунок 1 — UML-диаграмма компонентов RoomClimate.*
 
@@ -77,8 +77,8 @@ Let's Encrypt, Cloudflare DNS, приложение ntfy на телефоне.
 внешние системы.
 
 **Редактируемые файлы:**
-[`architecture/roomclimate-components.drawio`](architecture/roomclimate-components.drawio)
-и [`architecture/roomclimate-components.drawio.png`](architecture/roomclimate-components.drawio.png)
+[`roomclimate-components.drawio`](../architecture/roomclimate-components.drawio)
+и [`roomclimate-components.drawio.png`](../architecture/roomclimate-components.drawio.png)
 (PNG со встроенной копией диаграммы). Открываются в редакторе **draw.io / diagrams.net**
 (онлайн app.diagrams.net или настольное приложение): «Файл → Открыть» — элементы, подписи
 и связи доступны как отдельные объекты.
@@ -136,7 +136,7 @@ Let's Encrypt, Cloudflare DNS, приложение ntfy на телефоне.
 - **IПриём измерений** — для плат: HTTP, JSON, авторизация токеном устройства
   (`X-Device-Token`).
 - **IКлиентское API** — для приложения: HTTP(S), JSON, авторизация Bearer-токеном сессии.
-  Контракт ядра MVP оформлен в OpenAPI — [api.md](api.md), [api/openapi.yaml](api/openapi.yaml).
+  Контракт ядра MVP оформлен в OpenAPI — [api.md](api.md), [../api/openapi.yaml](../api/openapi.yaml).
 
 | Откуда → куда | Назначение | Способ | Информация и результат |
 |---|---|---|---|

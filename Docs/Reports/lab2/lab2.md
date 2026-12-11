@@ -9,7 +9,7 @@ DevOps-инженер, Product Owner; Хабарова А.А. — разрабо
 разработчик, Scrum Master; Камалетдинов М.В. — разработчик, тестировщик.
 
 **Репозиторий:** https://github.com/Helnex/Room-Climate. Материалы работы — файл
-`Docs/requirements.md` (ссылка из `README.md`).
+`Docs/Documentation/requirements.md` (ссылка из `README.md`).
 
 # Цель работы
 
@@ -18,7 +18,7 @@ DevOps-инженер, Product Owner; Хабарова А.А. — разрабо
 
 # Материалы работы
 
-@include Docs/requirements.md
+@include Docs/Documentation/requirements.md
 
 @pagebreak
 

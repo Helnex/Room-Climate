@@ -8,7 +8,7 @@
 DevOps-инженер, Product Owner; Хабарова А.А. — разработчик, аналитик; Вековшинин И.Н. —
 разработчик, Scrum Master; Камалетдинов М.В. — разработчик, тестировщик.
 
-**Репозиторий:** https://github.com/Helnex/Room-Climate. Описание процесса — `Docs/ci-cd.md`,
+**Репозиторий:** https://github.com/Helnex/Room-Climate. Описание процесса — `Docs/Documentation/ci-cd.md`,
 пайплайны — `.github/workflows/`, прогоны — https://github.com/Helnex/Room-Climate/actions.
 
 # Цель работы
@@ -19,9 +19,9 @@ DevOps-инженер, Product Owner; Хабарова А.А. — разрабо
 
 # Материалы работы
 
-@include Docs/ci-cd.md
+@include Docs/Documentation/ci-cd.md
 
-@include Docs/Reports/src/lab6-results.md
+@include Docs/Reports/lab6/lab6-results.md
 
 # Конфигурация пайплайна server-ci (полный текст)
 

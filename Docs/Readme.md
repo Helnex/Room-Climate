@@ -1,15 +1,24 @@
 # Документация RoomClimate
 
-| Файл | Содержание | Лабораторная |
-|---|---|---|
-| [requirements.md](requirements.md) | Пользователи, требования, User Story, критерии приёмки, MoSCoW, MVP | № 2 |
-| [architecture.md](architecture.md) | Архитектура, UML-диаграмма компонентов ([architecture/](architecture)), модули, интерфейсы, технологии | № 3 |
-| [sprints.md](sprints.md) | Бэклог, спринты, story points, доска задач | № 4 |
-| [testing.md](testing.md) | Тестовые сценарии, сквозной сценарий, спецификации unit-тестов | № 5 |
-| [ci-cd.md](ci-cd.md) | Ветки и pull request, пайплайны GitHub Actions, защита `main`, секреты | № 6 |
-| [api.md](api.md), [api/openapi.yaml](api/openapi.yaml) | Контракт API в OpenAPI 3.0 | № 7 |
-| [Reports/](Reports) | Отчёты по лабораторным работам (.docx) и исходники отчётов | № 1–7 |
-| [QA/](QA) | Чек-листы и отчёты ручного тестирования | — |
-| [Stand-Checklist.md](Stand-Checklist.md) | Проверка стенда перед демонстрацией | — |
+Паспорт проекта и состав команды — в корневом [README.md](../README.md).
 
-Паспорт проекта и команда — в корневом [README.md](../README.md).
+| Папка или файл | Содержание | Лабораторная |
+|---|---|---|
+| [Documentation/requirements.md](Documentation/requirements.md) | Пользователи, требования, User Story, критерии приёмки, MoSCoW, MVP | № 2 |
+| [Documentation/architecture.md](Documentation/architecture.md) | Архитектура, модули, интерфейсы, технологии. Схема — [architecture/](architecture) | № 3 |
+| [Documentation/sprints.md](Documentation/sprints.md) | Бэклог, первый спринт, story points, доска задач | № 4 |
+| [Documentation/testing.md](Documentation/testing.md) | Тестовые сценарии, сквозной сценарий, спецификации unit-тестов | № 5 |
+| [Documentation/ci-cd.md](Documentation/ci-cd.md) | Ветки и pull request, пайплайны GitHub Actions, секреты | № 6 |
+| [Documentation/api.md](Documentation/api.md), [api/openapi.yaml](api/openapi.yaml) | Контракт API в OpenAPI 3.0 | № 7 |
+| [Documentation/Stand-Checklist.md](Documentation/Stand-Checklist.md) | Чек-лист стенда перед демонстрацией | — |
+| [Documentation/stand/](Documentation/stand) | Отчёты о стенде: сервер и плата (Крючков К.), сборщик на Raspberry Pi (Хабарова А.) | — |
+| [Reports/](Reports) | Отчёты по лабораторным работам № 1–7 | № 1–7 |
+| [QA/](QA) | Чек-листы и отчёты ручной проверки приложения | — |
+
+## Как разложены папки
+
+- `Documentation/` — тексты лабораторных № 2–7 и описание стенда.
+- `architecture/` — редактируемая UML-схема (draw.io) и PNG.
+- `api/` — `openapi.yaml`, на него ссылается контрактный тест сервера.
+- `Reports/lab1` … `Reports/lab7` — отчёт `.docx`, PDF и исходник `.md`.
+- `QA/` — проверки, которые делались на телефоне, отдельно от автотестов.

@@ -1,6 +1,15 @@
 # server
 
-REST API на Linux в Docker. Владельцы: Кобзев (код API и БД), Крючков (запуск Compose и сеть).
+REST API на Linux в Docker.
+
+- **Кобзев Станислав** — черновой сервер: FastAPI, Redis, SQLite, Docker Compose. В этом виде
+  стек работает локально (`http://127.0.0.1:8000`), коммит 15.10.
+- **Крючков Кирилл** — тот же сервер за пределами одной машины: сеть стенда
+  `http://192.168.1.12:8000`, доступ из интернета `https://api.climate-room.online`,
+  публикация APK (`/app/roomclimate.apk`). Он же подключал плату к этому серверу.
+
+Приложение со стенда ходит на `https://api.climate-room.online`, если локальный сервер не
+найден. В одной сети со стендом плата и телефон используют `http://192.168.1.12:8000`.
 
 Поток: `POST /telemetry` → Redis (`current`, `stream`) → обработчик → SQLite.  
 Клиент: `POST /auth/register`, `POST /auth/login`, `GET /telemetry/current`, `GET /telemetry/history`, `GET/PUT /settings`.
@@ -64,6 +73,7 @@ powershell -ExecutionPolicy Bypass -File roomclimate\server\scripts\usb-connect.
 
 Если на компьютере остались старые контейнеры с тем же именем проекта `server`, запускайте
 со своим именем: `docker compose -p roomclimate up -d --build`.
+
 ## Платы и датчики: база сервера и миграции
 
 Платы и датчики заводятся в базу **миграциями**, в приложении их только выбирают
@@ -126,8 +136,7 @@ UPDATE devices SET serial = '0004', title = 'Плата № 0004', model = 'Rasp
 установку из RoomClimate, дальше — одно нажатие «Обновить» на каждую версию.
 
 - **Номер версии** = число коммитов (`app/build.gradle.kts`), поднимать руками не нужно.
-- **Общий ключ подписи** — один на проект, создаётся один раз: `scripts
-ew-signing-key.ps1`
+- **Общий ключ подписи** — один на проект, создаётся один раз: `scripts\new-signing-key.ps1`
   (кладёт `signing\` и `keystore.properties` в `android/RoomClimateApp`, в git они не попадают).
   Обновление ставится только поверх версии с тем же ключом — ключ не терять и не пересоздавать.
   Старые сборки (debug, со своим ключом у каждого) нужно один раз удалить и поставить подписанную.
@@ -149,6 +158,7 @@ ew-signing-key.ps1`
 | `backup.ps1` | Резервная копия SQLite в `server/backups/` (хранит 20 последних); `-Restore файл` — восстановление |
 
 У контейнера `api` есть healthcheck: `docker ps` показывает `healthy`, когда `/health` отвечает `ok`.
+
 ## Безопасность и уведомления стенда
 
 | Что | Как устроено |
@@ -161,6 +171,7 @@ ew-signing-key.ps1`
 | Лимиты | 10 неудачных входов на email за 15 мин, 40 попыток входа/регистрации в минуту с одного IP |
 
 Брандмауэр: `scripts/open-firewall.ps1` (от администратора) открывает порты 8000, 8443 и 8090.
+
 ## Автозапуск стенда на компьютере
 
 ```powershell
@@ -170,4 +181,6 @@ powershell -ExecutionPolicy Bypass -File roomclimate\server\scripts\install-auto
 
 Задача «RoomClimate stand» в Планировщике заданий: через минуту после входа в Windows
 запускает `start.ps1` без пересборки (Docker Desktop → контейнеры → проверка `/health` и сети).
-Лог — `server\logs\autostart.log`. Полная проверка стенда — `Docs/Stand-Checklist.md`.
+Лог — `server\logs\autostart.log`. Полная проверка стенда —
+[`Docs/Documentation/Stand-Checklist.md`](../../Docs/Documentation/Stand-Checklist.md).
+Отчёт о подключении платы — в [`Docs/Documentation/stand`](../../Docs/Documentation/stand).

@@ -6,13 +6,13 @@
 
 | № | Тема | Отчёт | Материалы в репозитории |
 |---|---|---|---|
-| 1 | Организация командного проекта | [lab1.docx](lab1.docx) · [PDF](lab1.pdf) | [README.md](../../README.md) |
-| 2 | Требования к проекту, User Story и MVP | [lab2.docx](lab2.docx) · [PDF](lab2.pdf) | [requirements.md](../requirements.md) |
-| 3 | Проектирование и описание архитектуры | [lab3.docx](lab3.docx) · [PDF](lab3.pdf) | [architecture.md](../architecture.md), [схема .drawio](../architecture/roomclimate-components.drawio) |
-| 4 | Планирование первого спринта | [lab4.docx](lab4.docx) · [PDF](lab4.pdf) | [sprints.md](../sprints.md), [доска](https://github.com/users/shmim385/projects/2) |
-| 5 | Тестирование | [lab5.docx](lab5.docx) · [PDF](lab5.pdf) | [testing.md](../testing.md) |
-| 6 | CI/CD | [lab6.docx](lab6.docx) · [PDF](lab6.pdf) | [ci-cd.md](../ci-cd.md), [.github/workflows](../../.github/workflows) |
-| 7 | Контракт API, OpenAPI | [lab7.docx](lab7.docx) · [PDF](lab7.pdf) | [api.md](../api.md), [openapi.yaml](../api/openapi.yaml) |
+| 1 | Организация командного проекта | [lab1.docx](lab1/lab1.docx) · [PDF](lab1/lab1.pdf) | [README.md](../../README.md) |
+| 2 | Требования к проекту, User Story и MVP | [lab2.docx](lab2/lab2.docx) · [PDF](lab2/lab2.pdf) | [requirements.md](../Documentation/requirements.md) |
+| 3 | Проектирование и описание архитектуры | [lab3.docx](lab3/lab3.docx) · [PDF](lab3/lab3.pdf) | [architecture.md](../Documentation/architecture.md), [схема .drawio](../architecture/roomclimate-components.drawio) |
+| 4 | Планирование первого спринта | [lab4.docx](lab4/lab4.docx) · [PDF](lab4/lab4.pdf) | [sprints.md](../Documentation/sprints.md), [доска](https://github.com/users/shmim385/projects/2) |
+| 5 | Тестирование | [lab5.docx](lab5/lab5.docx) · [PDF](lab5/lab5.pdf) | [testing.md](../Documentation/testing.md) |
+| 6 | CI/CD | [lab6.docx](lab6/lab6.docx) · [PDF](lab6/lab6.pdf) | [ci-cd.md](../Documentation/ci-cd.md), [.github/workflows](../../.github/workflows) |
+| 7 | Контракт API, OpenAPI | [lab7.docx](lab7/lab7.docx) · [PDF](lab7/lab7.pdf) | [api.md](../Documentation/api.md), [openapi.yaml](../api/openapi.yaml) |
 
 Каждый отчёт: общий титульный лист ПНИПУ (из [Титульник.docx](Титульник.docx)) с ФИО всех
 участников → сведения о проекте и ссылка на репозиторий → цель → материалы работы (полный
@@ -20,16 +20,18 @@
 
 ## Как пересобрать
 
-Отчёты собираются из исходников [`src/`](src) и актуальных документов репозитория, поэтому
-после правки `Docs/*.md` или `README.md` достаточно пересобрать:
+Отчёты собираются из `labN/labN.md` и документов репозитория. После правки корневого
+`README.md` или файлов в `Docs/Documentation/` отчёт можно пересобрать:
 
 ```powershell
 pip install python-docx pillow
-python Docs/Reports/build_reports.py        # все отчёты; или: ... build_reports.py 3 5
+python Docs/Reports/Скрипты_для_отчетов/build_reports.py        # все отчёты
+python Docs/Reports/Скрипты_для_отчетов/build_reports.py 1 3    # только указанные номера
 ```
 
-PDF — через Microsoft Word: содержимое [`export_pdf.ps1`](export_pdf.ps1) (или «Файл →
-Сохранить как → PDF» в Word). Скриншоты для отчётов лежат в [`images/`](images).
+PDF — через Word: [`Скрипты_для_отчетов/export_pdf.ps1`](Скрипты_для_отчетов/export_pdf.ps1)
+или «Файл → Сохранить как → PDF». Скриншоты лежат в [`images/`](images). Титульный лист —
+[`Титульник.docx`](Титульник.docx).
 
 ## Проверка прежних отчётов (26.11.2026)
 
@@ -38,8 +40,8 @@ PDF — через Microsoft Word: содержимое [`export_pdf.ps1`](expor
 | Отчёт | Чего не хватало | Что сделано |
 |---|---|---|
 | № 1 | Тема указана как «Требования ИС» (это тема лабораторной № 2); нет полного текста `README.md` и таблицы участников с основной и дополнительной ролями; нет ссылки на репозиторий и ответов на контрольные вопросы. | Паспорт проекта в `README.md` переписан по заданию (название, описание, назначение, таблица ролей и обязанностей, ссылка на репозиторий); отчёт содержит его полный текст и ответы на 5 вопросов. |
-| № 2 | Нет функциональных и нефункциональных требований с идентификаторами и способами проверки, приоритетов MoSCoW, границ MVP и сценария демонстрации, заказчика и источников требований; три ключевые истории не раскрыты до исходных условий и отрицательных сценариев; нет ответов на вопросы. | Пользователи и истории из прежнего отчёта сохранены (с соответствием старых номеров US-A1…US-G1); добавлено всё недостающее в `Docs/requirements.md`, ответы на 6 вопросов. |
-| № 3 | Система названа «RoomControl» вместо RoomClimate; текст не описывал Redis и обработчик, показанные на схеме; редактируемого файла схемы в репозитории не было (только картинка в .docx); нет таблиц интерфейсов и технологий с обоснованием, ответов на вопросы. | Новая UML-диаграмма компонентов в draw.io (`.drawio` и PNG со встроенными данными) по текущему коду, `Docs/architecture.md` с модулями, связями и технологиями; ответы на 5 вопросов. |
+| № 2 | Нет функциональных и нефункциональных требований с идентификаторами и способами проверки, приоритетов MoSCoW, границ MVP и сценария демонстрации, заказчика и источников требований; три ключевые истории не раскрыты до исходных условий и отрицательных сценариев; нет ответов на вопросы. | Пользователи и истории из прежнего отчёта сохранены (с соответствием старых номеров US-A1…US-G1); добавлено всё недостающее в `Docs/Documentation/requirements.md`, ответы на 6 вопросов. |
+| № 3 | Система названа «RoomControl» вместо RoomClimate; текст не описывал Redis и обработчик, показанные на схеме; редактируемого файла схемы в репозитории не было (только картинка в .docx); нет таблиц интерфейсов и технологий с обоснованием, ответов на вопросы. | Новая UML-диаграмма компонентов в draw.io (`.drawio` и PNG со встроенными данными) по текущему коду, `Docs/Documentation/architecture.md` с модулями, связями и технологиями; ответы на 5 вопросов. |
 | № 4–7 | Не были выполнены. | Выполнены: `sprints.md` + доска, `testing.md` + 23 автотеста, `ci-cd.md` + шаги CI, `api.md` + `openapi.yaml` + контрактный тест. |
 
 Прежние версии отчётов № 1–3 доступны в истории git (коммит до `docs/labs`).
